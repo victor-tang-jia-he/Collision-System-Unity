@@ -6,95 +6,63 @@ namespace KawaiiCollider
     #region ColliderInterface
     public interface ISphereCollider
     {
-        public void SetRadius(float _radius);
-        public float GetRadius();
+        public float Radius { get; }
     };
 
     public interface IBoxCollider
     {
-        public void SetHalfExtents(Vector3 _halfExtents);
-        public Vector3 GetHalfExtents();
+        public Vector3 HalfExtend { get; }
     };
 
     public interface ICapsuleCollider
     {
-        public void SetRadius(float _radius);
-        public void SetHeight(float _height);
-        public float GetRadius();
-        public float GetHeight();
-    };
-
-    public class RigidBody
-    {
-        public float Mass = 1f;
-        public Vector3 Velocity { get; private set; }
-        protected bool m_bIsDirty = true;
-
-        List<ICollider> colliders;
-
-        // Collider function
-        public void AddCollider(ICollider _newCollider)
-        {
-            colliders.Add(_newCollider);
-        }
-        public void RemoveCollider(ICollider _collider)
-        {
-            colliders.Remove(_collider);
-        }
+        public float Radius{ get; }
+        public float Height { get; }
     };
 
 
     //=========================================================================
     // ICollider - Base collider interface
     //=========================================================================
-    public abstract class ICollider
+    // All collider should herite from this
+    public abstract class ColliderBase : MonoBehaviour
     {
-        public Vector3 Scale
+        protected Shape shape;
+        bool shapeDirty = true;
+        BoundingBox localBounds;
+
+        protected abstract Shape BuildShape();
+
+        public void MarkDirty() => shapeDirty = true;
+
+        protected void EnsureShape()
         {
-            get
+            if (shapeDirty || shape == null)
             {
-                return Scale;
-            }
-            set
-            {
-                Scale = value;
-                BIsDirty = true;
-            }
-        }
-        public Vector3 Offset
-        {
-            get
-            {
-                return Offset;
-            }
-            set
-            {
-                Offset = value;
-                BIsDirty = true;
-            }
-        }
-        public Quaternion Rotation
-        {
-            get
-            {
-                return Rotation;
-            }
-            set
-            {
-                Rotation = value;
-                BIsDirty = true;
+                shape = BuildShape();
+                localBounds = shape.LocalBounds;
+                shapeDirty = false;
             }
         }
 
-        AABBBounce bounce;
+        public BoundingBox LocalBounds { get { EnsureShape(); return localBounds; } }
 
-        public RigidBody RigidBody;
+        public BoundingBox WorldBounds
+        {
+            get
+            {
+                EnsureShape();
+                BoundingBox b = new(transform.TransformPoint(shape.Vertices[0]), Vector3.zero);
 
-        bool BIsDirty = true;
+                for (int i = 1; i < shape.Vertices.Count; i++)
+                    b.Encapsulate(transform.TransformPoint(shape.Vertices[i]));
+                return b;
+            }
+        }
 
-        public abstract void SetOffset(Vector3 _offset, Quaternion _rotation);
-    };
-
+        public Vector3 max => WorldBounds.max;
+        public Vector3 min => WorldBounds.min;
+    }
     #endregion
 
 }

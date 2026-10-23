@@ -1,102 +1,105 @@
-using System;
 using System.Collections.Generic;
+using Unity.VisualScripting;
 using UnityEngine;
-using static UnityEditor.Searcher.SearcherWindow.Alignment;
 
 namespace KawaiiCollider
 {
-    internal class AABBBounce
+    public class BoundingBox
     {
-        public float minX;
-        public float minY;
-        public float minZ;
-
-        public float maxX;
-        public float maxY;
-        public float maxZ;
-
-        public void UpdateMinMax(List<Vector3> vertices)
+        public Vector3 min
         {
-            if (vertices == null || vertices.Count == 0)
-                return;
-
-            minX = maxX = vertices[0].x;
-            minY = maxY = vertices[0].y;
-            minZ = maxZ = vertices[0].z;
-
-            foreach (Vector3 v in vertices)
+            get
             {
-                if (v.x < minX) minX = v.x;
-                if (v.y < minX) minY = v.y;
-                if (v.z < minX) minZ = v.z;
-
-                if (v.x > maxX) maxX = v.x;
-                if (v.y > maxX) maxY = v.y;
-                if (v.z > maxX) maxZ = v.z;
+                return new Vector3(m_Center.x - m_Extents.x, m_Center.y - m_Extents.y, m_Center.z - m_Extents.z);
             }
+            set
+            {
+                SetMinMax(value, max);
+            }
+        }
+        public Vector3 max
+        {
+            get
+            {
+                return new Vector3(m_Center.x + m_Extents.x, m_Center.y + m_Extents.y, m_Center.z + m_Extents.z);
+            }
+            set
+            {
+                SetMinMax(min, value);
+            }
+        }
+
+        private Vector3 m_Center;
+        private Vector3 m_Extents;
+
+        public Vector3 Center => m_Center;
+        public Vector3 Extents => m_Extents;
+
+        public BoundingBox(Vector3 center, Vector3 extents)
+        {
+            m_Center = center;
+            m_Extents = extents;
+        }
+
+        public void Encapsulate(Vector3 point)
+        {
+            SetMinMax(Vector3.Min(min, point), Vector3.Max(max, point));
+        }
+
+        public bool Intersect(BoundingBox _other)
+        {
+            // TODO : AABB Intersect
+            return true;
+        }
+
+        public void SetMinMax(Vector3 min, Vector3 max)
+        {
+            m_Extents.x = (max.x - min.x) * 0.5f;
+            m_Extents.y = (max.y - min.y) * 0.5f;
+            m_Extents.z = (max.z - min.z) * 0.5f;
+            m_Center.x = min.x + m_Extents.x;
+            m_Center.y = min.y + m_Extents.y;
+            m_Center.z = min.z + m_Extents.z;
         }
     }
 
     #region Shape
     // Default Shape
-    public class Shape
+    public abstract class Shape
     {
-        public List<Vector3> vertices;
-        public List<Vector2> normals;
-        public List<Color> colors;
+        public readonly List<Vector3> Vertices = new();
+
+        public BoundingBox LocalBounds
+        {
+            get
+            {
+                if (Vertices.Count == 0)
+                    return new BoundingBox(Vector3.zero, Vector3.zero);
+
+                BoundingBox b = new(Vertices[0], Vector3.zero);
+
+                for (int i = 1; i < Vertices.Count; i++)
+                    b.Encapsulate(Vertices[i]);
+                return b;
+            }
+        }
+    }
+
+    public class BoxShape : Shape
+    {
+        public BoxShape(Vector3 center, Vector3 size)
+        {
+            Vector3 halfSize = size * 0.5f;
+
+            Vertices.Add(center + new Vector3(-halfSize.x, -halfSize.y, -halfSize.z));
+            Vertices.Add(center + new Vector3(-halfSize.x, -halfSize.y, halfSize.z));
+            Vertices.Add(center + new Vector3(-halfSize.x, halfSize.y, -halfSize.z));
+            Vertices.Add(center + new Vector3(-halfSize.x, halfSize.y, halfSize.z));
+            Vertices.Add(center + new Vector3(halfSize.x, -halfSize.y, -halfSize.z));
+            Vertices.Add(center + new Vector3(halfSize.x, -halfSize.y, halfSize.z));
+            Vertices.Add(center + new Vector3(halfSize.x, halfSize.y, -halfSize.z));
+            Vertices.Add(center + new Vector3(halfSize.x, halfSize.y, halfSize.z));
+        }
     }
     #endregion
-
-    // All collider should herite from this
-    public abstract class Collider : MonoBehaviour
-    {
-        Shape shape;
-        bool IsDirty = true;
-
-        Transform mTransform;
-
-        AABBBounce aabbBounce = new();
-
-        public Vector3 max
-        {
-            get
-            {
-                if (IsDirty)
-                {
-                    aabbBounce.UpdateMinMax(shape.vertices);
-                    IsDirty = false;
-                }
-                return new Vector3(aabbBounce.maxX, aabbBounce.maxY, aabbBounce.maxZ);
-            }
-        }
-        public Vector3 min
-        {
-            get
-            {
-                if (IsDirty)
-                {
-                    aabbBounce.UpdateMinMax(shape.vertices);
-                    IsDirty = false;
-                }
-                return new Vector3(aabbBounce.minX, aabbBounce.minY, aabbBounce.minZ);
-            }
-        }
-    }
-
-    // All collider that can be used
-    public class BoxColldier : Collider
-    {
-
-        private void OnDrawGizmos()
-        {
-            // Only debug
-        }
-    }
-    public class SphereColldier : Collider
-    {
-        private void OnDrawGizmos()
-        {
-
-        }
-    }
 }
