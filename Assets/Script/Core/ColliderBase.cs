@@ -12,6 +12,8 @@ namespace KawaiiCollider
         bool shapeDirty = true;
         BoundingBox localBounds;
 
+        public bool debug = false;
+
         // Cache
         PhysicsManager physicsManager;
 
@@ -24,7 +26,7 @@ namespace KawaiiCollider
                 EnsureShape();
                 BoundingBox b = new(transform.TransformPoint(shape.Vertices[0]), Vector3.zero);
 
-                for (int i = 1; i < shape.Vertices.Count; i++)
+                for (int i = 1; i < shape.Vertices.Length; i++)
                     b.Encapsulate(transform.TransformPoint(shape.Vertices[i]));
                 return b;
             }
@@ -45,6 +47,9 @@ namespace KawaiiCollider
                 shapeDirty = false;
             }
         }
+
+        // Work with everything but can be optimized like for sphere Center + Radius * direction, is enough and faster.
+        public abstract Vector3 FindFurthestPoint(Vector3 direction);
 
         #region Unity Methods
         private void OnEnable()

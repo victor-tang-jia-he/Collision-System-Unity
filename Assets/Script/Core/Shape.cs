@@ -1,43 +1,45 @@
 using System.Collections.Generic;
+using Unity.VisualScripting;
 using UnityEngine;
 
 namespace KawaiiCollider
 {
     // Default Shape
-    public abstract class Shape
+    [RequireComponent(typeof(MeshFilter))]
+    public class Shape : MonoBehaviour
     {
-        public readonly List<Vector3> Vertices = new();
+        public Mesh mesh;
+        public Vector3[] Vertices
+        {
+            get
+            {
+                if (mesh == null)
+                    mesh = GetComponent<MeshFilter>().sharedMesh;
+
+                return mesh.vertices;
+            }
+        }
 
         public BoundingBox LocalBounds
         {
             get
             {
-                if (Vertices.Count == 0)
+                if (Vertices.Length == 0)
                     return new BoundingBox(Vector3.zero, Vector3.zero);
 
                 BoundingBox b = new(Vertices[0], Vector3.zero);
 
-                for (int i = 1; i < Vertices.Count; i++)
+                for (int i = 1; i < Vertices.Length; i++)
                     b.Encapsulate(Vertices[i]);
                 return b;
             }
         }
-    }
 
-    public class BoxShape : Shape
-    {
-        public BoxShape(Vector3 center, Vector3 size)
+
+        [SerializeField] private MeshFilter meshFilter;
+        private void Reset()
         {
-            Vector3 halfSize = size * 0.5f;
-
-            Vertices.Add(center + new Vector3(-halfSize.x, -halfSize.y, -halfSize.z));
-            Vertices.Add(center + new Vector3(-halfSize.x, -halfSize.y, halfSize.z));
-            Vertices.Add(center + new Vector3(-halfSize.x, halfSize.y, -halfSize.z));
-            Vertices.Add(center + new Vector3(-halfSize.x, halfSize.y, halfSize.z));
-            Vertices.Add(center + new Vector3(halfSize.x, -halfSize.y, -halfSize.z));
-            Vertices.Add(center + new Vector3(halfSize.x, -halfSize.y, halfSize.z));
-            Vertices.Add(center + new Vector3(halfSize.x, halfSize.y, -halfSize.z));
-            Vertices.Add(center + new Vector3(halfSize.x, halfSize.y, halfSize.z));
+            meshFilter = GetComponent<MeshFilter>();
         }
     }
 }
