@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -10,60 +11,256 @@ namespace KawaiiCollider
         public Vector3 Normal;
         public float Penetration;
     }
-    public struct potentialPairs
+    public struct PotentialPairs : IEquatable<PotentialPairs>
     {
         public ColliderBase A, B;
 
-        public potentialPairs(ColliderBase A, ColliderBase B)
+        public PotentialPairs(ColliderBase a, ColliderBase b)
         {
-            this.A = A;
-            this.B = B;
+            A = a;
+            B = b;
+        }
+
+        public readonly bool Equals(PotentialPairs other)
+        {
+            return (A == other.A && B == other.B)
+                || (A == other.B && B == other.A);
+        }
+
+        public override bool Equals(object obj)
+        {
+            return obj is PotentialPairs other && Equals(other);
+        }
+
+        public override readonly int GetHashCode()
+        {
+            int hashA = A != null ? A.GetHashCode() : 0;
+            int hashB = B != null ? B.GetHashCode() : 0;
+
+            return hashA ^ hashB;
         }
     }
+
     [DefaultExecutionOrder(-1)]
     public class PhysicsManager : Manager<PhysicsManager>
     {
-        private readonly List<Rigidbody> rigidbodies = new();
-
         private readonly List<ColliderBase> colliders = new();
 
         void PhysicsUpdate(float deltaTime)
         {
-            List<potentialPairs> collisionPairs = DetectCollisionCandidat();
+            List<PotentialPairs> collisionPairs = SweepAndPrune();
+
+            foreach (PotentialPairs pair in collisionPairs)
+            {
+                if (pair.A != null && pair.B)
+                {
+                    if (GJK(pair.A,pair.B))
+                    {
+                        Debug.Log("Collision");
+                    }
+                }
+            }
             CollisionRespond(deltaTime);
         }
 
         // Broad Phase
-        List<potentialPairs> DetectCollisionCandidat()
-        {
-            List<potentialPairs> potentialPairs = new List<potentialPairs>();
+        #region Sweep and prune
+        // Cache sweep and prune
+        private List<SweepVariable> axisX = new();
+        private List<SweepVariable> axisY = new();
+        private List<SweepVariable> axisZ = new();
 
-            // Broad Phase
-            for (int i = 0; i < colliders.Count; i++)
+        internal enum Sweep
+        {
+            None,
+            Begin,
+            End
+        }
+
+        internal class SweepVariable : IEquatable<SweepVariable>
+        {
+            public ColliderBase Collider;
+            public Vector3 Position;
+            public Sweep Type;
+
+            public SweepVariable(ColliderBase collider, Sweep type)
             {
-                for (int j = i + 1; j < colliders.Count; j++)
+                Type = type;
+
+                switch (type)
                 {
-                    if (colliders[i].WorldBounds.Intersect(colliders[j].WorldBounds))
+                    case Sweep.Begin:
+                        Position = collider.WorldBounds.min;
+                        break;
+                    case Sweep.End:
+                        Position = collider.WorldBounds.max;
+                        break;
+                    default:
+                        Debug.LogWarning("Sweep and prune Type not set");
+                        Position = Vector3.zero;
+                        break;
+                }
+                Collider = collider;
+            }
+
+            public bool Equals(SweepVariable other)
+            {
+                if (other == null) return false;
+                if (Collider == other.Collider) return true;
+                return false;
+            }
+
+            public override bool Equals(object obj)
+            {
+                return Equals(obj as SweepVariable);
+            }
+
+            public override int GetHashCode()
+            {
+                return HashCode.Combine(Type, Collider.GetHashCode());
+            }
+        }
+
+        internal List<PotentialPairs> SweepAndPrune()
+        {
+            // Clear cache
+            axisX.Clear();
+            axisY.Clear();
+            axisZ.Clear();
+
+
+            List<SweepVariable> sweepList = new();
+            // Create all sweep variable
+            foreach(var col in colliders)
+            {
+                sweepList.Add(new SweepVariable(col, Sweep.Begin));
+                sweepList.Add(new SweepVariable(col, Sweep.End));
+            }
+
+            // Fill with a copy of the list
+            axisX.AddRange(sweepList);
+            axisY.AddRange(sweepList);
+            axisZ.AddRange(sweepList);
+
+            #region delegate compare
+            int customCompareX(SweepVariable a, SweepVariable b)
+            {
+                if (a.Position.x < b.Position.x) return -1;
+                if (a.Position.x == b.Position.x) return 0;
+                if (a.Position.x > b.Position.x) return 1;
+                return 0;
+            }
+
+            int customCompareY(SweepVariable a, SweepVariable b)
+            {
+                if (a.Position.y < b.Position.y) return -1;
+                if (a.Position.y == b.Position.y) return 0;
+                if (a.Position.y > b.Position.y) return 1;
+                return 0;
+            }
+
+            int customCompareZ(SweepVariable a, SweepVariable b)
+            {
+                if (a.Position.z < b.Position.z) return -1;
+                if (a.Position.z == b.Position.z) return 0;
+                if (a.Position.z > b.Position.z) return 1;
+                return 0;
+            }
+            #endregion
+
+            // Sort range list with xyz
+            axisX.Sort(customCompareX);
+            axisY.Sort(customCompareY);
+            axisZ.Sort(customCompareZ);
+
+            List<PotentialPairs> sweepPairsX = new();
+            List<PotentialPairs> sweepPairsY = new();
+            List<PotentialPairs> sweepPairsZ = new();
+
+            // TODO : if possible , avoid repetition
+            // We ignore the last one because it will be the end of our current sweep
+            for (int i = 0; i < axisX.Count - 1; i++)
+            {
+                // Skip all end
+                if (axisX[i].Type == Sweep.End) continue;
+                // Ignore all previous and itself
+                for (int j = i + 1; j < axisX.Count; j++)
+                {
+                    // If we got the same collider it mean we hit the end point of this collider, so we break to the next collider begin
+                    if (axisX[i].Collider == axisX[j].Collider) break;
+
+                    // Ignore all ending , we are taking only the begin
+                    if (axisX[j].Type != Sweep.End)
                     {
-                        potentialPairs.Add(new(colliders[i], colliders[j]));
+                        sweepPairsX.Add(new KawaiiCollider.PotentialPairs(axisX[i].Collider, axisX[j].Collider));
                     }
                 }
             }
 
-            foreach (var pair in potentialPairs)
+            // We do the same for the Y and Z
+            for (int i = 0; i < axisY.Count - 1; i++)
             {
-                if (GJK(pair.A, pair.B))
+                // Skip all end
+                if (axisY[i].Type == Sweep.End) continue;
+                // Ignore all previous and itself
+                for (int j = i + 1; j < axisY.Count; j++)
                 {
-                    Debug.Log($"hit Pair : {pair.A.name} with {pair.B.name}");
+                    // If we got the same collider it mean we hit the end point of this collider, so we break to the next collider begin
+                    if (axisY[i].Collider == axisY[j].Collider) break;
+
+                    // Ignore all ending , we are taking only the begin
+                    if (axisY[j].Type != Sweep.End)
+                    {
+                        sweepPairsY.Add(new KawaiiCollider.PotentialPairs(axisY[i].Collider, axisY[j].Collider));
+                    }
+                }
+            }
+            for (int i = 0; i < axisZ.Count - 1; i++)
+            {
+                // Skip all end
+                if (axisZ[i].Type == Sweep.End) continue;
+                // Ignore all previous and itself
+                for (int j = i + 1; j < axisZ.Count; j++)
+                {
+                    // If we got the same collider it mean we hit the end point of this collider, so we break to the next collider begin
+                    if (axisZ[i].Collider == axisZ[j].Collider) break;
+
+                    // Ignore all ending , we are taking only the begin
+                    if (axisZ[j].Type != Sweep.End)
+                    {
+                        sweepPairsZ.Add(new KawaiiCollider.PotentialPairs(axisZ[i].Collider, axisZ[j].Collider));
+                    }
                 }
             }
 
+            // Now we need to check which collider has collision
+            HashSet<PotentialPairs> pairsX = new(sweepPairsX);
+            HashSet<PotentialPairs> pairsY = new(sweepPairsY);
+            HashSet<PotentialPairs> pairsZ = new(sweepPairsZ);
 
-            // Narrow Phase
-            // TODO : GJK Collision detection method
-            return potentialPairs;
+            pairsX.IntersectWith(pairsY);
+            pairsX.IntersectWith(pairsZ);
+
+            return new List<PotentialPairs>(pairsX);
         }
+
+
+        #endregion
+
+        // Narrow Phase
         #region GJK
+
+        [Header("GJK Debug")]
+        [SerializeField] private bool drawGJKDebug = true;
+        [SerializeField] private float debugScale = 1f;
+        [SerializeField] private float pointRadius = 0.06f;
+
+        private Vector3 debugAnchor;
+        private readonly List<Vector3> debugSupports = new();
+        private readonly List<Vector3> debugSimplex = new();
+        private Vector3 debugDirection;
+        private bool debugHasResult;
+
         class Simplex
         {
             private List<Vector3> points = new(4);
@@ -100,6 +297,14 @@ namespace KawaiiCollider
 
         private bool GJK(ColliderBase colliderA, ColliderBase colliderB)
         {
+            debugSupports.Clear();
+            debugSimplex.Clear();
+            debugHasResult = false;
+
+            debugAnchor = (colliderA.transform.position
+                         + colliderB.transform.position) * 0.5f;
+
+
             // Any direction can do this
             Vector3 support = Support(colliderA, colliderB, new Vector3(1f, 0f, 0f));
 
@@ -109,11 +314,16 @@ namespace KawaiiCollider
             // New direction is towards the origin
             Vector3 direction = -support;
 
+            debugSupports.Add(support);
+            debugSimplex.Add(support);
+            debugDirection = direction;
+
             int endWhile = 0;
             while (endWhile < 100)
             {
                 support = Support(colliderA, colliderB, direction);
-
+                debugSupports.Add(support);
+                debugDirection = direction;
                 // If even this most distant point has a zero or negative projection onto the search direction,
                 // it means that the origin cannot be contained within the Minkowski support.
                 if (Vector3.Dot(support, direction) <= 0)
@@ -125,11 +335,19 @@ namespace KawaiiCollider
                 // We register this new support point
                 points.Push_front(support);
 
-                if (NextSimplex(ref points, ref direction))
-                {
-                    Debug.LogWarning($"Collide");
+                bool collision = NextSimplex(ref points, ref direction);
+
+                debugSimplex.Clear();
+
+                for (int i = 0; i < points.Size; i++)
+                    debugSimplex.Add(points.Points(i));
+
+                debugDirection = direction;
+                debugHasResult = collision;
+
+                if (collision)
                     return true;
-                }
+
                 endWhile++;
             }
             Debug.LogWarning($"something going wrong in the loop");
@@ -322,6 +540,59 @@ namespace KawaiiCollider
         {
             PhysicsUpdate(Time.fixedDeltaTime);
         }
-    }
+        private void OnDrawGizmos()
+        {
+            if (!drawGJKDebug)
+                return;
 
+            Vector3 anchor = debugAnchor;
+
+            // Origine du simplex de Minkowski
+            Gizmos.color = Color.white;
+            Gizmos.DrawSphere(anchor, pointRadius * 1.5f);
+
+            // Tous les points de support rencontrés
+            Gizmos.color = Color.yellow;
+
+            foreach (Vector3 point in debugSupports)
+            {
+                Gizmos.DrawSphere(
+                    anchor + point * debugScale,
+                    pointRadius
+                );
+            }
+
+            // Simplex courant : segment, triangle ou tétraèdre
+            Gizmos.color = Color.cyan;
+
+            for (int i = 0; i < debugSimplex.Count; i++)
+            {
+                Vector3 a = anchor + debugSimplex[i] * debugScale;
+
+                Gizmos.DrawSphere(a, pointRadius * 1.4f);
+
+                for (int j = i + 1; j < debugSimplex.Count; j++)
+                {
+                    Vector3 b = anchor + debugSimplex[j] * debugScale;
+                    Gizmos.DrawLine(a, b);
+                }
+            }
+
+            // Direction de recherche courante
+            if (debugDirection.sqrMagnitude > 1e-8f)
+            {
+                Gizmos.color = Color.magenta;
+
+                Gizmos.DrawLine(
+                    anchor,
+                    anchor + debugDirection.normalized * debugScale
+                );
+
+                Gizmos.DrawSphere(
+                    anchor + debugDirection.normalized * debugScale,
+                    pointRadius
+                );
+            }
+        }
+    }
 }
