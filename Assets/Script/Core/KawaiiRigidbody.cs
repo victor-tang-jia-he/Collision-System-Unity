@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace KawaiiCollider
 {
-    public class Rigidbody : MonoBehaviour
+    public class KawaiiRigidbody : MonoBehaviour
     {
         [Header("Parameter")]
         public bool isKinematic = false;

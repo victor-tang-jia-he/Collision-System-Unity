@@ -52,9 +52,9 @@ namespace KawaiiCollider
         public abstract Vector3 FindFurthestPoint(Vector3 direction);
 
         #region Unity Methods
-        private void OnEnable()
+        private void Start()
         {
-            if (physicsManager = CoreSystem.Instance.GetService<PhysicsManager>())
+            if (physicsManager = PhysicsManager.Instance)
             {
                 physicsManager.AddCollider(this);
             }
@@ -63,7 +63,7 @@ namespace KawaiiCollider
                 Debug.LogError("Physics Manager is not set, the physical of this Collidier will not work", gameObject);
             }
         }
-        private void OnDisable()
+        private void OnDestroy()
         {
             if (physicsManager != null)
             {
