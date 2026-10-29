@@ -14,7 +14,7 @@ namespace KawaiiCollider
             get
             {
                 if (mesh == null)
-                    mesh = GetComponent<MeshFilter>().sharedMesh;
+                    mesh = meshFilter.sharedMesh;
 
                 return mesh.vertices;
             }

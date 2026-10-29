@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace KawaiiCollider
 {
-    public class BoundingBox
+    public struct BoundingBox
     {
         public Vector3 min
         {

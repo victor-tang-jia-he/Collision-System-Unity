@@ -1,16 +1,16 @@
 using System;
 using System.Collections.Generic;
-using Unity.VisualScripting;
 using UnityEngine;
 
 namespace KawaiiCollider
 {
-    public struct CollisionPair
+    public struct CollisionPoints
     {
-        ColliderBase A, B;
-        public Vector3 Point;
+        public ColliderBase A, B;
         public Vector3 Normal;
-        public float Penetration;
+        public Vector3 Center;
+        public float PenetrationDepth;
+        public bool HasCollision;
     }
     public struct PotentialPairs : IEquatable<PotentialPairs>
     {
@@ -42,16 +42,23 @@ namespace KawaiiCollider
         }
     }
 
+    public struct SupportPoint
+    {
+        public Vector3 A, B, Support;
+    }
+
     public class PhysicsManager : MonoBehaviour
     {
         private readonly List<ColliderBase> colliders = new();
+        private readonly List<CollisionPoints> collisionPoints = new();
         static PhysicsManager _instance;
+        static bool _quitting;
 
         public static PhysicsManager Instance
         {
             get
             {
-                if (_instance == null)
+                if (_instance == null && !_quitting)
                     CreateInstance();
                 return _instance;
             }
@@ -65,15 +72,21 @@ namespace KawaiiCollider
 
         void PhysicsUpdate(float deltaTime)
         {
+            // Clear cache
+            collisionPoints.Clear(); // Clear all previous collision points
+
+            //Retrive all collision pairs
             List<PotentialPairs> collisionPairs = SweepAndPrune();
 
+            // Check if there are real collision
             foreach (PotentialPairs pair in collisionPairs)
             {
                 if (pair.A != null && pair.B)
                 {
-                    if (GJK(pair.A, pair.B))
+                    if (GJK(pair.A, pair.B, out Simplex simplex))
                     {
-                        Debug.Log("Collision");
+                        // Retrive all collisionPoints if there are.
+                        collisionPoints.Add(EPA(simplex, pair.A, pair.B));
                     }
                 }
             }
@@ -296,46 +309,42 @@ namespace KawaiiCollider
         [SerializeField] private float pointRadius = 0.06f;
 
         private Vector3 debugAnchor;
-        private readonly List<Vector3> debugSupports = new();
-        private readonly List<Vector3> debugSimplex = new();
+        private readonly List<SupportPoint> debugSupports = new();
+        private readonly List<SupportPoint> debugSimplex = new();
         private Vector3 debugDirection;
         private bool debugHasResult;
 
-        class Simplex
+        internal class Simplex
         {
-            private List<Vector3> points = new(4);
-            public int Size = 0;
+            public List<SupportPoint> points = new(4);
 
-            public Vector3 Points(int i) => points[i];
+            public SupportPoint Points(int i) => points[i];
 
-            public void Push_front(Vector3 point)
+            public void Push_front(SupportPoint point)
             {
                 points.Insert(0, point);
-                Size++;
-                Size = Mathf.Min(Size, 4);
+                if (points.Count > 4) points.RemoveAt(points.Count - 1);
             }
 
-            public Vector3 Begin() => Points(0);
-            public Vector3 End() => Points(Size);
+            public SupportPoint Begin() => Points(0);
+            public SupportPoint End() => Points(points.Count);
 
-            public Simplex SetPoints(params Vector3[] newPoints)
+            public Simplex SetPoints(params SupportPoint[] newPoints)
             {
                 points.Clear();
-                Size = 0;
 
-                foreach (Vector3 point in newPoints)
+                foreach (SupportPoint point in newPoints)
                 {
-                    if (Size >= 4)
+                    if (points.Count >= 4)
                         break;
 
                     points.Add(point);
-                    Size++;
                 }
                 return this;
             }
         }
 
-        private bool GJK(ColliderBase colliderA, ColliderBase colliderB)
+        private bool GJK(ColliderBase colliderA, ColliderBase colliderB, out Simplex simplex)
         {
             debugSupports.Clear();
             debugSimplex.Clear();
@@ -346,13 +355,13 @@ namespace KawaiiCollider
 
 
             // Any direction can do this
-            Vector3 support = Support(colliderA, colliderB, new Vector3(1f, 0f, 0f));
+            SupportPoint support = Support(colliderA, colliderB, new Vector3(1f, 0f, 0f));
 
             Simplex points = new();
             points.Push_front(support);
 
             // New direction is towards the origin
-            Vector3 direction = -support;
+            Vector3 direction = -support.Support;
 
             debugSupports.Add(support);
             debugSimplex.Add(support);
@@ -365,8 +374,9 @@ namespace KawaiiCollider
                 debugDirection = direction;
                 // If even this most distant point has a zero or negative projection onto the search direction,
                 // it means that the origin cannot be contained within the Minkowski support.
-                if (Vector3.Dot(support, direction) <= 0)
+                if (Vector3.Dot(support.Support, direction) <= 0)
                 {
+                    simplex = null;
                     return false; // No collision
                 }
 
@@ -377,20 +387,23 @@ namespace KawaiiCollider
 
                 debugSimplex.Clear();
 
-                for (int i = 0; i < points.Size; i++)
+                for (int i = 0; i < points.points.Count; i++)
                     debugSimplex.Add(points.Points(i));
 
                 debugDirection = direction;
                 debugHasResult = collision;
 
                 if (collision)
+                {
+                    simplex = points;
                     return true;
+                }
             }
         }
 
         bool NextSimplex(ref Simplex points, ref Vector3 direction)
         {
-            switch (points.Size)
+            switch (points.points.Count)
             {
                 case 2: return Line(ref points, ref direction);
                 case 3: return Triangle(ref points, ref direction);
@@ -404,14 +417,14 @@ namespace KawaiiCollider
         bool Line(ref Simplex points, ref Vector3 direction)
         {
             // Get 2 points for the segment
-            Vector3 a = points.Points(0);
-            Vector3 b = points.Points(1);
+            SupportPoint a = points.Points(0);
+            SupportPoint b = points.Points(1);
 
             // Get the ab direction
-            Vector3 ab = b - a;
+            Vector3 ab = b.Support - a.Support;
 
             // Get origin direction
-            Vector3 ao = -a;
+            Vector3 ao = -a.Support;
 
             // If same direction we try to get the normal  of the segment forwarded to the origin
             // On the next support point get, we can get the support point in this direction.
@@ -439,14 +452,14 @@ namespace KawaiiCollider
         bool Triangle(ref Simplex points, ref Vector3 direction)
         {
             // We have now 3 points
-            Vector3 a = points.Points(0);
-            Vector3 b = points.Points(1);
-            Vector3 c = points.Points(2);
+            SupportPoint a = points.Points(0);
+            SupportPoint b = points.Points(1);
+            SupportPoint c = points.Points(2);
 
             // get the origin direction from a point (it can be b, or c or any point of the triangle)
-            Vector3 ab = b - a;
-            Vector3 ac = c - a;
-            Vector3 ao = -a;
+            Vector3 ab = b.Support - a.Support;
+            Vector3 ac = c.Support - a.Support;
+            Vector3 ao = -a.Support;
 
             // We get the normal of the plane
             Vector3 abc = Vector3.Cross(ab, ac);
@@ -498,15 +511,15 @@ namespace KawaiiCollider
         bool Tetrahedron(ref Simplex points, ref Vector3 direction)
         {
             // Retrive all points (4 points)
-            Vector3 a = points.Points(0);
-            Vector3 b = points.Points(1);
-            Vector3 c = points.Points(2);
-            Vector3 d = points.Points(3);
+            SupportPoint a = points.Points(0);
+            SupportPoint b = points.Points(1);
+            SupportPoint c = points.Points(2);
+            SupportPoint d = points.Points(3);
 
-            Vector3 ab = b - a;
-            Vector3 ac = c - a;
-            Vector3 ad = d - a;
-            Vector3 ao = -a;
+            Vector3 ab = b.Support - a.Support;
+            Vector3 ac = c.Support - a.Support;
+            Vector3 ad = d.Support - a.Support;
+            Vector3 ao = -a.Support;
 
             Vector3 abc = Vector3.Cross(ab, ac);
             Vector3 acd = Vector3.Cross(ac, ad);
@@ -542,14 +555,246 @@ namespace KawaiiCollider
             return Vector3.Dot(direction, ao) > 0;
         }
 
-        Vector3 Support(ColliderBase colliderA, ColliderBase colliderB, Vector3 direction)
+        SupportPoint Support(ColliderBase colliderA, ColliderBase colliderB, Vector3 direction)
         {
             direction = Vector3.Normalize(direction);
             Vector3 localA = colliderA.FindFurthestPoint(direction);
             Vector3 localB = colliderB.FindFurthestPoint(-direction);
 
-            return colliderA.transform.TransformPoint(localA) - colliderB.transform.TransformPoint(localB);
+            SupportPoint support = new()
+            {
+                A = colliderA.transform.position,
+                B = colliderB.transform.position,
+                Support = colliderA.transform.TransformPoint(localA) - colliderB.transform.TransformPoint(localB)
+            };
+            return support;
         }
+        #endregion
+
+        #region EPA
+        internal CollisionPoints EPA(Simplex simplex, ColliderBase colliderA, ColliderBase colliderB)
+        {
+            // Copy the gjk into polytope
+            List<SupportPoint> polytope = new(simplex.points);
+
+            // index makes it easy to calculate the normal once per face
+            List<int> faces = new() { 0, 1, 2, 0, 3, 1, 0, 2, 3, 1, 3, 2 };
+
+            // Find the smallest normals face distance of the penetration.
+            (List<Vector4>, int) pair = GetFaceNormals(polytope, faces);
+
+            // Slit struct for readability
+            List<Vector4> normals = pair.Item1;
+            int minFace = pair.Item2;
+
+            // Cache
+            Vector3 minNormal = Vector3.zero;
+            float minDistance = float.MaxValue;
+            Vector3 contactPoint = Vector3.zero;
+
+            // Limit, should never being trigger but for safety
+            int limit = 0;
+            int loopLimit = 200;
+            while (minDistance == float.MaxValue)
+            {
+                // Extrat normal and distance
+                minNormal = normals[minFace];
+                minDistance = normals[minFace].w;
+
+                // Get the support point from the normal direction
+                SupportPoint support = Support(colliderA, colliderB, minNormal);
+                float sDistance = Vector3.Dot(minNormal, support.Support); // Dot product to distance
+
+                // Check if the support is already the furthest point
+                if (Mathf.Abs(sDistance - minDistance) > 0.001f)
+                {
+                    minDistance = float.MaxValue;
+
+                    List<(int, int)> uniqueEdges = new();
+
+                    // we cannot just add a vertex in 3D, we need to repair the faces as well
+                    // the aim is to remove every face that point in this direction
+                    for (int i = 0; i < normals.Count; i++)
+                    {
+                        // If same direction , remove the face. (Note: We keep those that in the direction we want)
+                        if (Vector3.Dot(normals[i], support.Support) - normals[i].w > 1e-6f)
+                        {
+                            int f = i * 3;
+
+                            AddIfUniqueEdge(uniqueEdges, faces, f, f + 1);
+                            AddIfUniqueEdge(uniqueEdges, faces, f + 1, f + 2);
+                            AddIfUniqueEdge(uniqueEdges, faces, f + 2, f);
+
+                            faces[f + 2] = faces[^1]; faces.RemoveAt(faces.Count - 1);
+                            faces[f + 1] = faces[^1]; faces.RemoveAt(faces.Count - 1);
+                            faces[f] = faces[^1]; faces.RemoveAt(faces.Count - 1);
+
+                            normals[i] = normals[^1]; // pop-erase
+                            normals.RemoveAt(normals.Count - 1);
+
+                            i--;
+                        }
+                    }
+
+                    // we create new face
+                    List<int> newFaces = new();
+                    foreach ((int, int) edges in uniqueEdges)
+                    {
+                        newFaces.Add(edges.Item1);
+                        newFaces.Add(edges.Item2);
+                        newFaces.Add(polytope.Count);
+                    }
+
+                    polytope.Add(support);
+
+                    // Find the smallest normals face distance of the penetration in the new face list
+                    (List<Vector4>, int) NewPair = GetFaceNormals(polytope, newFaces);
+
+                    List<Vector4> newNormals = NewPair.Item1;
+                    int newMinFace = NewPair.Item2;
+                    float oldMinDistance = float.MaxValue;
+                    for (int i = 0; i < normals.Count; i++)
+                    {
+                        if (normals[i].w < oldMinDistance)
+                        {
+                            oldMinDistance = normals[i].w;
+                            minFace = i;
+                        }
+                    }
+
+                    if (newNormals[newMinFace].w < oldMinDistance)
+                    {
+                        minFace = newMinFace + normals.Count;
+                    }
+
+                    faces.AddRange(newFaces);
+                    normals.AddRange(newNormals);
+                }
+                else
+                {
+                    contactPoint = ComputeContact(polytope, faces, minFace, minNormal, minDistance);
+                }
+                if (limit >= loopLimit)
+                {
+                    Debug.LogWarning("EPA: limite atteinte");
+                    minNormal = normals[minFace];
+                    minDistance = normals[minFace].w;
+                    contactPoint = ComputeContact(polytope, faces, minFace, minNormal, minDistance);
+                    break;
+                }
+                limit++;
+            }
+            CollisionPoints points = new()
+            {
+                A = colliderA,
+                B = colliderB,
+                Normal = minNormal,
+                Center = contactPoint,
+                PenetrationDepth = minDistance + 0.001f,
+                HasCollision = true
+            };
+
+            return points;
+        }
+
+        // Helper function
+        internal Vector3 ComputeContact(List<SupportPoint> polytope, List<int> faces, int minFace, Vector3 normal, float distance)
+        {
+            SupportPoint p0 = polytope[faces[minFace * 3]];
+            SupportPoint p1 = polytope[faces[minFace * 3 + 1]];
+            SupportPoint p2 = polytope[faces[minFace * 3 + 2]];
+
+            Vector3 proj = normal * distance;
+
+            // Compute barycentric coordinates (u, v, w) for
+            // point p with respect to triangle (a, b, c)
+            Vector3 v0 = p1.Support - p0.Support;
+            Vector3 v1 = p2.Support - p0.Support;
+            Vector3 v2 = proj - p0.Support;
+
+            float d00 = Vector3.Dot(v0, v0);
+            float d01 = Vector3.Dot(v0, v1);
+            float d11 = Vector3.Dot(v1, v1);
+            float d20 = Vector3.Dot(v2, v0);
+            float d21 = Vector3.Dot(v2, v1);
+
+            float denom = d00 * d11 - d01 * d01;
+
+            if (Mathf.Abs(denom) < 1e-8f)
+                return (p0.A + p1.A + p2.A) / 3f;
+
+            float v = (d11 * d20 - d01 * d21) / denom;
+            float w = (d00 * d21 - d01 * d20) / denom;
+            float u = 1.0f - v - w;
+
+            Vector3 contactA = u * p0.A + v * p1.A + w * p2.A;
+            Vector3 contactB = u * p0.B + v * p1.B + w * p2.B;
+
+            Vector3 reconstructed = u * p0.Support + v * p1.Support + w * p2.Support;
+            Debug.Log($"bary u={u:F2} v={v:F2} w={w:F2} | erreur={(reconstructed - proj).magnitude:F4}");
+
+            return (contactA + contactB) * 0.5f;
+        }
+
+        internal (List<Vector4>, int) GetFaceNormals(List<SupportPoint> polytope, List<int> faces)
+        {
+            List<Vector4> normals = new();
+            int minTriangle = 0;
+            float minDistance = float.MaxValue;
+
+            for (int i = 0; i < faces.Count; i += 3)
+            {
+                Vector3 a = polytope[faces[i]].Support;
+                Vector3 b = polytope[faces[i + 1]].Support;
+                Vector3 c = polytope[faces[i + 2]].Support;
+
+                Vector3 cross = Vector3.Cross(b - a, c - a);
+                if (cross.sqrMagnitude < 1e-12f)
+                {
+                    normals.Add(new Vector4(0, 0, 0, float.MaxValue));
+                    continue;
+                }
+                Vector3 normal = cross.normalized;
+
+                float distance = Vector3.Dot(normal, a);
+
+                if (distance < 0)
+                {
+                    normal *= -1;
+                    distance *= -1;
+                    (faces[i + 1], faces[i + 2]) = (faces[i + 2], faces[i + 1]);
+                }
+
+                normals.Add(new Vector4(normal.x, normal.y, normal.z, distance));
+
+                if (distance < minDistance)
+                {
+                    minTriangle = i / 3;
+                    minDistance = distance;
+                }
+            }
+
+            return (normals, minTriangle);
+        }
+
+        internal void AddIfUniqueEdge(List<(int, int)> edges, List<int> faces, int a, int b)
+        {
+            // Find the reverse edge index of the edge AB (this mean we are searching for BA)
+            int index = edges.FindIndex(edge => edge.Item1 == faces[b] && edge.Item2 == faces[a]);
+            //      0--<--3
+            //     / \ B /   A: 2-0
+            //    / A \ /    B: 0-2
+            //   1-->--2
+            if (index != -1)
+            {
+                edges.RemoveAt(index);
+            }
+            else
+            {
+                edges.Add((faces[a], faces[b]));
+            }
+        }
+
         #endregion
 
         void CollisionRespond(float dt)
@@ -593,6 +838,8 @@ namespace KawaiiCollider
         {
             PhysicsUpdate(Time.fixedDeltaTime);
         }
+
+        void OnApplicationQuit() => _quitting = true;
         private void OnDrawGizmos()
         {
             if (!drawGJKDebug)
@@ -607,10 +854,10 @@ namespace KawaiiCollider
             // Tous les points de support rencontrés
             Gizmos.color = Color.yellow;
 
-            foreach (Vector3 point in debugSupports)
+            foreach (SupportPoint point in debugSupports)
             {
                 Gizmos.DrawSphere(
-                    anchor + point * debugScale,
+                    anchor + point.Support * debugScale,
                     pointRadius
                 );
             }
@@ -620,13 +867,13 @@ namespace KawaiiCollider
 
             for (int i = 0; i < debugSimplex.Count; i++)
             {
-                Vector3 a = anchor + debugSimplex[i] * debugScale;
+                Vector3 a = anchor + debugSimplex[i].Support * debugScale;
 
                 Gizmos.DrawSphere(a, pointRadius * 1.4f);
 
                 for (int j = i + 1; j < debugSimplex.Count; j++)
                 {
-                    Vector3 b = anchor + debugSimplex[j] * debugScale;
+                    Vector3 b = anchor + debugSimplex[j].Support * debugScale;
                     Gizmos.DrawLine(a, b);
                 }
             }
@@ -645,6 +892,20 @@ namespace KawaiiCollider
                     anchor + debugDirection.normalized * debugScale,
                     pointRadius
                 );
+            }
+
+            Gizmos.color = Color.red;
+            // Draw contact point
+            foreach (CollisionPoints points in collisionPoints)
+            {
+                Vector3 n = points.Normal.normalized;
+
+                Gizmos.color = Color.red;
+                Gizmos.DrawSphere(points.Center, pointRadius);
+
+                Gizmos.color = Color.green;
+                Gizmos.DrawLine(points.Center, points.Center + n);
+                Gizmos.DrawLine(points.Center, points.Center + n * points.PenetrationDepth);
             }
         }
     }

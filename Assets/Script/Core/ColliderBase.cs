@@ -11,6 +11,11 @@ namespace KawaiiCollider
         protected Shape shape;
         bool shapeDirty = true;
         BoundingBox localBounds;
+        BoundingBox worldBounds;
+
+        // cache
+        Matrix4x4 cachedMatrix;
+        bool boundsDirty = true;
 
         public bool debug = false;
 
@@ -24,13 +29,20 @@ namespace KawaiiCollider
             get
             {
                 EnsureShape();
-                BoundingBox b = new(transform.TransformPoint(shape.Vertices[0]), Vector3.zero);
+                Matrix4x4 m = transform.localToWorldMatrix;
+                if (cachedMatrix != m || boundsDirty)
+                {
+                    cachedMatrix = m;
+                    boundsDirty = false;
+                    worldBounds = new(transform.TransformPoint(shape.Vertices[0]), Vector3.zero);
+                    for (int i = 1; i < shape.Vertices.Length; i++)
+                        worldBounds.Encapsulate(transform.TransformPoint(shape.Vertices[i]));
+                }
 
-                for (int i = 1; i < shape.Vertices.Length; i++)
-                    b.Encapsulate(transform.TransformPoint(shape.Vertices[i]));
-                return b;
+                return worldBounds;
             }
         }
+        public void InvalidateBounds() => boundsDirty = true;
 
         public Vector3 max => WorldBounds.max;
         public Vector3 min => WorldBounds.min;
