@@ -1,5 +1,6 @@
-using System;
+ï»¿using System;
 using System.Collections.Generic;
+using Unity.Mathematics;
 using UnityEngine;
 
 namespace KawaiiCollider
@@ -50,9 +51,13 @@ namespace KawaiiCollider
     public class PhysicsManager : MonoBehaviour
     {
         private readonly List<ColliderBase> colliders = new();
+        private readonly List<KawaiiRigidbody> registeredRigidbody = new();
         private readonly List<CollisionPoints> collisionPoints = new();
         static PhysicsManager _instance;
         static bool _quitting;
+
+        // Setting
+        public Vector3 Gravity = new(0f, -9.81f, 0f);
 
         public static PhysicsManager Instance
         {
@@ -83,7 +88,7 @@ namespace KawaiiCollider
             {
                 if (pair.A != null && pair.B)
                 {
-                    if (GJK(pair.A, pair.B, out Simplex simplex))
+                    if (GJK(pair.A, pair.B, out Simplex simplex) && simplex.points.Count == 4)
                     {
                         // Retrive all collisionPoints if there are.
                         collisionPoints.Add(EPA(simplex, pair.A, pair.B));
@@ -91,6 +96,12 @@ namespace KawaiiCollider
                 }
             }
             CollisionRespond(deltaTime);
+
+            foreach (KawaiiRigidbody rb in registeredRigidbody)
+            {
+                UpdateVelocity(rb, deltaTime);
+                rb.UpdateTransform(deltaTime);
+            }
         }
 
         // Broad Phase
@@ -304,7 +315,7 @@ namespace KawaiiCollider
         #region GJK
 
         [Header("GJK Debug")]
-        [SerializeField] private bool drawGJKDebug = true;
+        [SerializeField] private bool drawGJKDebug = false;
         [SerializeField] private float debugScale = 1f;
         [SerializeField] private float pointRadius = 0.06f;
 
@@ -367,8 +378,16 @@ namespace KawaiiCollider
             debugSimplex.Add(support);
             debugDirection = direction;
 
+            int iterations = 0;
+            const int maxIterations = 64;
+
             while (true)
             {
+                if (++iterations > maxIterations)
+                {
+                    simplex = null;
+                    return false;
+                }
                 support = Support(colliderA, colliderB, direction);
                 debugSupports.Add(support);
                 debugDirection = direction;
@@ -558,16 +577,11 @@ namespace KawaiiCollider
         SupportPoint Support(ColliderBase colliderA, ColliderBase colliderB, Vector3 direction)
         {
             direction = Vector3.Normalize(direction);
-            Vector3 localA = colliderA.FindFurthestPoint(direction);
-            Vector3 localB = colliderB.FindFurthestPoint(-direction);
 
-            SupportPoint support = new()
-            {
-                A = colliderA.transform.position,
-                B = colliderB.transform.position,
-                Support = colliderA.transform.TransformPoint(localA) - colliderB.transform.TransformPoint(localB)
-            };
-            return support;
+            Vector3 worldA = colliderA.transform.TransformPoint(colliderA.FindFurthestPoint(direction));
+            Vector3 worldB = colliderB.transform.TransformPoint(colliderB.FindFurthestPoint(-direction));
+
+            return new SupportPoint { A = worldA, B = worldB, Support = worldA - worldB };
         }
         #endregion
 
@@ -730,9 +744,6 @@ namespace KawaiiCollider
             Vector3 contactA = u * p0.A + v * p1.A + w * p2.A;
             Vector3 contactB = u * p0.B + v * p1.B + w * p2.B;
 
-            Vector3 reconstructed = u * p0.Support + v * p1.Support + w * p2.Support;
-            Debug.Log($"bary u={u:F2} v={v:F2} w={w:F2} | erreur={(reconstructed - proj).magnitude:F4}");
-
             return (contactA + contactB) * 0.5f;
         }
 
@@ -799,10 +810,130 @@ namespace KawaiiCollider
 
         void CollisionRespond(float dt)
         {
-            // TODO : Collision Respond method
+            foreach (CollisionPoints cp in collisionPoints)
+            {
+                if (cp.A.Rigidbody == cp.B.Rigidbody) continue; // Skip collider that has the same rigidbody
+                OnCollision(cp.A.Rigidbody, cp.B.Rigidbody, -cp.Normal, cp.PenetrationDepth, cp.Center);
+            }
+        }
+
+
+        [SerializeField] float damping = 0.2f;
+        [SerializeField] float slop = -0.06f; // hard written
+        [SerializeField, Range(1, 100)] int correctionIteration = 1;
+
+        void OnCollision(KawaiiRigidbody A, KawaiiRigidbody B, Vector3 normal, float penetration, Vector3 point)
+        {
+            // Check if the normal is correctly oriented
+            if (A && B && Vector3.Dot(normal, A.transform.position - B.transform.position) < 0f)
+                normal = -normal;
+
+            bool dynA = A && !A.isKinematic;
+            bool dynB = B && !B.isKinematic;
+
+            float massA = dynA ? A.InvMass : 0f;
+            float massB = dynB ? B.InvMass : 0f;
+            float sumMass = massA + massB;
+            if (sumMass == 0f)
+                return;
+
+            // Correction of position
+            float correction = (((penetration - slop) * damping) / sumMass) / correctionIteration;
+
+            for (int i = 0; i < correctionIteration; i++)
+            {
+                if (dynA)
+                    A.transform.position += A.InvMass * correction * normal;
+                if (dynB)
+                    B.transform.position -= B.InvMass * correction * normal;
+            }
+            // Get after correction
+            Vector3 positionA = A ? A.transform.position : Vector3.zero;
+            Vector3 positionB = B ? B.transform.position : Vector3.zero;
+
+            Vector3 angularVelocityA = dynA ? A.AngularVelocity : Vector3.zero;
+            Vector3 angularVelocityB = dynB ? B.AngularVelocity : Vector3.zero;
+
+            Vector3 velocityA = dynA ? A.Velocity : Vector3.zero;
+            Vector3 velocityB = dynB ? B.Velocity : Vector3.zero;
+
+            float3x3 invTensorWorldA = dynA ? A.InvTensorWorld : float3x3.zero;
+            float3x3 invTensorWorldB = dynB ? B.InvTensorWorld : float3x3.zero;
+
+            // Impulsion
+            Vector3 rA = point - positionA;
+            Vector3 rB = point - positionB;
+
+
+            Vector3 vAi = velocityA + Vector3.Cross(angularVelocityA, rA);
+            Vector3 vBi = velocityB + Vector3.Cross(angularVelocityB, rB);
+
+            Vector3 momentumA = math.mul(invTensorWorldA, Vector3.Cross(rA, normal));
+            Vector3 momentumB = math.mul(invTensorWorldB, Vector3.Cross(rB, normal));
+
+            float weightRotA = Vector3.Dot(Vector3.Cross(momentumA, rA), normal);
+            float weightRotB = Vector3.Dot(Vector3.Cross(momentumB, rB), normal);
+
+            float vRel = Vector3.Dot(vAi - vBi, normal);
+            if (vRel >= 0)
+                return;
+
+            float restitutionA = A ? A.Restitution : 0f;
+            float restitutionB = B ? B.Restitution : 0f;
+
+            float sumRestitution = restitutionA * restitutionB;
+
+            float J = (-(1 + (sumRestitution)) * vRel) / (sumMass + weightRotA + weightRotB);
+
+            if (dynA)
+            {
+                A.Velocity += J * A.InvMass * normal;
+                A.AngularVelocity += J * momentumA;
+            }
+            if (dynB)
+            {
+                B.Velocity -= J * B.InvMass * normal;
+                B.AngularVelocity -= J * momentumB;
+            }
+        }
+
+        void ApplyForce(KawaiiRigidbody A, Vector3 localPoint, Vector3 force)
+        {
+
+            A.Forces += force;
+            A.AngularVelocity += Vector3.Cross(localPoint, force);
+
+        }
+
+        void UpdateVelocity(KawaiiRigidbody A, float dt)
+        {
+            A.Velocity += A.InvMass * dt * A.Forces;
+
+            float3x3 R = new((quaternion)A.transform.rotation);
+            float3x3 invWorldTensor = math.mul(math.mul(R, math.inverse(A.LocalTensor)), math.transpose(R));
+
+            A.AngularVelocity += (Vector3)math.mul(invWorldTensor, A.Torques) * dt;
+        }
+
+        void ApplyFriction(KawaiiRigidbody A, KawaiiRigidbody B, Vector3 normal, float colImpulse)
+        {
+            Vector3 tangent = Vector3.ProjectOnPlane(A.Velocity - B.Velocity, normal);
+            float vTangent = Vector3.Dot(A.Velocity - B.Velocity, tangent);
+            float J = -vTangent / (A.InvMass + B.InvMass);
+            J = Mathf.Clamp(J, -Mathf.Abs(colImpulse) * /**friction*/ 1f, Mathf.Abs(colImpulse) * /**friction*/ 1f); // TODO : Get the friction from both rigidbody ? or anywhere
+            A.Velocity += J * A.InvMass * tangent;
+            B.Velocity -= J * B.InvMass * tangent;
         }
 
         #region Collider methods
+        public void RegisterRigidbody(KawaiiRigidbody rb)
+        {
+            registeredRigidbody.Add(rb);
+        }
+        public void RemoveRigidbody(KawaiiRigidbody rb)
+        {
+            registeredRigidbody.Remove(rb);
+        }
         public void AddCollider(ColliderBase collider)
         {
             colliders.Add(collider);
@@ -851,7 +982,7 @@ namespace KawaiiCollider
             Gizmos.color = Color.white;
             Gizmos.DrawSphere(anchor, pointRadius * 1.5f);
 
-            // Tous les points de support rencontrés
+            // Tous les points de support rencontrÃ©s
             Gizmos.color = Color.yellow;
 
             foreach (SupportPoint point in debugSupports)
@@ -862,7 +993,7 @@ namespace KawaiiCollider
                 );
             }
 
-            // Simplex courant : segment, triangle ou tétraèdre
+            // Simplex courant : segment, triangle ou tÃ©traÃ¨dre
             Gizmos.color = Color.cyan;
 
             for (int i = 0; i < debugSimplex.Count; i++)

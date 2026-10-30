@@ -5,12 +5,8 @@ using UnityEngine;
 namespace KawaiiCollider
 {
     // All collider that can be used
-    public class BoxColldier : ColliderBase, IBoxCollider
+    public class BoxColldier : ColliderBase
     {
-        [SerializeField] private Vector3 size = new(1f, 1f, 1f);
-
-        public Vector3 HalfExtend => size / 2;
-
         public override Vector3 FindFurthestPoint(Vector3 direction)
         {
             EnsureShape();
@@ -92,13 +88,5 @@ namespace KawaiiCollider
                 Gizmos.DrawLine(boundBoxVertice[indices[i]], boundBoxVertice[indices[i + 1]]);
             }
         }
-
-#if UNITY_EDITOR
-        void OnValidate()
-        {
-            size = Vector3.Max(Vector3.zero, size);
-            MarkDirty();
-        }
-#endif
     }
 }

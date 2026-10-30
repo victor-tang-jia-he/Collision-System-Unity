@@ -18,7 +18,9 @@ namespace KawaiiCollider
         bool boundsDirty = true;
 
         public bool debug = false;
+        KawaiiRigidbody krigidbody = null;
 
+        public KawaiiRigidbody Rigidbody => krigidbody;
         // Cache
         PhysicsManager physicsManager;
 
@@ -64,19 +66,29 @@ namespace KawaiiCollider
         public abstract Vector3 FindFurthestPoint(Vector3 direction);
 
         #region Unity Methods
-        private void Start()
+        private void Awake()
         {
-            if (physicsManager = PhysicsManager.Instance)
+            physicsManager = PhysicsManager.Instance;
+            krigidbody = GetComponent<KawaiiRigidbody>();
+        }
+
+        private void OnEnable()
+        {
+            if (krigidbody)
+            {
+                krigidbody.AddCollider(this);
+            }
+            if (physicsManager)
             {
                 physicsManager.AddCollider(this);
             }
-            else
-            {
-                Debug.LogError("Physics Manager is not set, the physical of this Collidier will not work", gameObject);
-            }
         }
-        private void OnDestroy()
+        private void OnDisable()
         {
+            if (krigidbody)
+            {
+                krigidbody.RemoveCollider(this);
+            }
             if (physicsManager != null)
             {
                 physicsManager.RemoveCollider(this);
