@@ -6,6 +6,7 @@ namespace KawaiiCollider
     [RequireComponent(typeof(MeshFilter))]
     public class Shape : MonoBehaviour
     {
+        // Can be empty or used to set a personal mesh for collision
         public Mesh mesh;
         [SerializeField] private MeshFilter meshFilter;
 
