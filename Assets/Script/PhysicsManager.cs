@@ -41,14 +41,13 @@ namespace KawaiiCollider
             return hashA ^ hashB;
         }
     }
-
     public struct SupportPoint
     {
         public Vector3 A, B, Point;
     }
 
     [RequireComponent(typeof(GJKAlgorithm))]
-    [RequireComponent(typeof(SweepAndPruneAlgorithm))]
+    [RequireComponent(typeof(SAPAlgorithm))]
     [RequireComponent(typeof(EPAAlgorithm))]
     [RequireComponent(typeof(CollisionSolver))]
     public class PhysicsManager : MonoBehaviour
@@ -58,11 +57,12 @@ namespace KawaiiCollider
         private readonly List<CollisionPoints> collisionPoints = new();
         static PhysicsManager _instance;
         static bool _quitting;
+        private bool initialized = false;
 
         // All algorithm
-        private GJKAlgorithm gJKAlgorithm;
-        private SweepAndPruneAlgorithm sweepAndPruneAlgorithm;
-        private EPAAlgorithm EPAalgorithm;
+        private GJKAlgorithm GJKAlgorithm;
+        private SAPAlgorithm SAPAlgorithm;
+        private EPAAlgorithm EPAAlgorithm;
         private CollisionSolver collisionSolver;
 
         // Setting
@@ -77,16 +77,16 @@ namespace KawaiiCollider
                 return _instance;
             }
         }
-        private void Awake()
+        private void Initialize()
         {
-            if (_instance != null && _instance != this) { Destroy(gameObject); return; }
-            _instance = this;
-            DontDestroyOnLoad(gameObject);
+            if (initialized) return; // already initialized
+            initialized = true;
 
-            gJKAlgorithm = GetComponent<GJKAlgorithm>();
-            sweepAndPruneAlgorithm = GetComponent<SweepAndPruneAlgorithm>();
-            EPAalgorithm = GetComponent<EPAAlgorithm>();
+            GJKAlgorithm = GetComponent<GJKAlgorithm>();
+            SAPAlgorithm = GetComponent<SAPAlgorithm>();
+            EPAAlgorithm = GetComponent<EPAAlgorithm>();
             collisionSolver = GetComponent<CollisionSolver>();
+
         }
 
         static void CreateInstance()
@@ -94,11 +94,17 @@ namespace KawaiiCollider
             if (_instance != null)
                 return;
 
-            _instance = FindFirstObjectByType<PhysicsManager>();
+            PhysicsManager found = FindFirstObjectByType<PhysicsManager>();
+            if (found != null)
+            {
+                found.Initialize();      // Scene could have not yet initialized it
+                _instance = found;
+                return;
+            }
 
             if (_instance == null)
             {
-                GameObject go = new GameObject("[PhysicsManager]");
+                GameObject go = new("[PhysicsManager]");
                 _instance = go.AddComponent<PhysicsManager>();
                 DontDestroyOnLoad(go);
             }
@@ -110,17 +116,17 @@ namespace KawaiiCollider
             collisionPoints.Clear(); // Clear all previous collision points
 
             //Retrive all collision pairs
-            List<PotentialPairs> collisionPairs = sweepAndPruneAlgorithm.SweepAndPrune();
+            List<PotentialPairs> collisionPairs = SAPAlgorithm.SweepAndPrune();
 
             // Check if there are real collision
             foreach (PotentialPairs pair in collisionPairs)
             {
                 if (pair.A != null && pair.B)
                 {
-                    if (gJKAlgorithm.GJK(pair.A, pair.B, out Simplex simplex) && simplex.points.Count == 4)
+                    if (GJKAlgorithm.GJK(pair.A, pair.B, out Simplex simplex) && simplex.points.Count == 4)
                     {
                         // Retrive all collisionPoints if there are.
-                        collisionPoints.Add(EPAalgorithm.EPA(simplex, pair.A, pair.B));
+                        collisionPoints.Add(EPAAlgorithm.EPA(simplex, pair.A, pair.B));
                     }
                 }
             }
@@ -155,18 +161,30 @@ namespace KawaiiCollider
         {
             if (collider == null) return;
             colliders.Add(collider);
-            sweepAndPruneAlgorithm.AddCollider(collider);
-            Debug.Log($"collider has been added : {collider.name}");
+            SAPAlgorithm.AddCollider(collider);
         }
         public void RemoveCollider(ColliderBase collider)
         {
             if (collider == null) return;
             colliders.Remove(collider);
-            sweepAndPruneAlgorithm.RemoveCollider(collider);
+            SAPAlgorithm.RemoveCollider(collider);
         }
 
         #endregion
 
+        #region Unity Methods
+        private void Awake()
+        {
+            if (_instance != null && _instance != this)
+            {
+                Destroy(gameObject);
+                return;
+            }
+            _instance = this;
+            DontDestroyOnLoad(this);
+
+            Initialize();
+        }
         private void FixedUpdate()
         {
             PhysicsUpdate(Time.fixedDeltaTime);
@@ -175,19 +193,7 @@ namespace KawaiiCollider
         void OnApplicationQuit() => _quitting = true;
         private void OnDrawGizmos()
         {
-            Gizmos.color = Color.red;
-            // Draw contact point
-            foreach (CollisionPoints points in collisionPoints)
-            {
-                Vector3 n = points.Normal.normalized;
-
-                Gizmos.color = Color.red;
-                Gizmos.DrawSphere(points.Point, 0.2f);
-
-                Gizmos.color = Color.green;
-                Gizmos.DrawLine(points.Point, points.Point + n);
-                Gizmos.DrawLine(points.Point, points.Point + n * points.PenetrationDepth);
-            }
         }
+        #endregion
     }
 }

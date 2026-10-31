@@ -35,27 +35,11 @@ namespace KawaiiCollider
 
     public class GJKAlgorithm : MonoBehaviour
     {
-        [Header("GJK Debug")]
-        [SerializeField] private bool drawGJKDebug = false;
-        [SerializeField] private float debugScale = 1f;
-        [SerializeField] private float pointRadius = 0.06f;
-
-        private Vector3 debugAnchor;
-        private readonly List<SupportPoint> debugSupports = new();
-        private readonly List<SupportPoint> debugSimplex = new();
-        private Vector3 debugDirection;
-        private bool debugHasResult;
+        [Header("Debug")]
+        public bool EnableDebug = false;
 
         public bool GJK(ColliderBase colliderA, ColliderBase colliderB, out Simplex simplex)
         {
-            debugSupports.Clear();
-            debugSimplex.Clear();
-            debugHasResult = false;
-
-            debugAnchor = (colliderA.transform.position
-                         + colliderB.transform.position) * 0.5f;
-
-
             // Any direction can do this
             SupportPoint support = Support(colliderA, colliderB, new Vector3(1f, 0f, 0f));
 
@@ -64,10 +48,6 @@ namespace KawaiiCollider
 
             // New direction is towards the origin
             Vector3 direction = -support.Point;
-
-            debugSupports.Add(support);
-            debugSimplex.Add(support);
-            debugDirection = direction;
 
             int iterations = 0;
             const int maxIterations = 64;
@@ -80,8 +60,6 @@ namespace KawaiiCollider
                     return false;
                 }
                 support = Support(colliderA, colliderB, direction);
-                debugSupports.Add(support);
-                debugDirection = direction;
                 // If even this most distant point has a zero or negative projection onto the search direction,
                 // it means that the origin cannot be contained within the Minkowski support.
                 if (Vector3.Dot(support.Point, direction) <= 0)
@@ -94,14 +72,6 @@ namespace KawaiiCollider
                 points.Push_front(support);
 
                 bool collision = NextSimplex(ref points, ref direction);
-
-                debugSimplex.Clear();
-
-                for (int i = 0; i < points.points.Count; i++)
-                    debugSimplex.Add(points.Points(i));
-
-                debugDirection = direction;
-                debugHasResult = collision;
 
                 if (collision)
                 {
@@ -277,53 +247,8 @@ namespace KawaiiCollider
 
         private void OnDrawGizmos()
         {
-            if (!drawGJKDebug)
+            if (!EnableDebug)
                 return;
-
-            Vector3 anchor = debugAnchor;
-
-            Gizmos.color = Color.white;
-            Gizmos.DrawSphere(anchor, pointRadius * 1.5f);
-
-            Gizmos.color = Color.yellow;
-
-            foreach (SupportPoint point in debugSupports)
-            {
-                Gizmos.DrawSphere(
-                    anchor + point.Point * debugScale,
-                    pointRadius
-                );
-            }
-
-            Gizmos.color = Color.cyan;
-
-            for (int i = 0; i < debugSimplex.Count; i++)
-            {
-                Vector3 a = anchor + debugSimplex[i].Point * debugScale;
-
-                Gizmos.DrawSphere(a, pointRadius * 1.4f);
-
-                for (int j = i + 1; j < debugSimplex.Count; j++)
-                {
-                    Vector3 b = anchor + debugSimplex[j].Point * debugScale;
-                    Gizmos.DrawLine(a, b);
-                }
-            }
-
-            if (debugDirection.sqrMagnitude > 1e-8f)
-            {
-                Gizmos.color = Color.magenta;
-
-                Gizmos.DrawLine(
-                    anchor,
-                    anchor + debugDirection.normalized * debugScale
-                );
-
-                Gizmos.DrawSphere(
-                    anchor + debugDirection.normalized * debugScale,
-                    pointRadius
-                );
-            }
         }
     }
 }

@@ -5,9 +5,12 @@ namespace KawaiiCollider
 {
     public class CollisionSolver : MonoBehaviour
     {
-        [SerializeField] float slop = 0.01f; // hard written
-        [SerializeField] float percent = 0.8f; // hard written
+        [SerializeField] float slop = 0.01f;
+        [SerializeField] float percent = 0.8f;
         [SerializeField] bool enableFriction = true;
+
+        [Header("Debug")]
+        public bool EnableDebug = false;
 
         public void OnCollision(CollisionPoints collisionsInfo)
         {
@@ -122,7 +125,6 @@ namespace KawaiiCollider
             float3x3 invIA = dynA ? A.InvTensorWorld : float3x3.zero;
             float3x3 invIB = dynB ? B.InvTensorWorld : float3x3.zero;
 
-            // Le sol kinematic ne participe pas : ni sa vitesse, ni son InvMass.
             Vector3 vA = dynA ? A.GetVelocityAtPoint(info.Point) : Vector3.zero;
             Vector3 vB = dynB ? B.GetVelocityAtPoint(info.Point) : Vector3.zero;
             Vector3 vRel = vB - vA;
@@ -131,16 +133,12 @@ namespace KawaiiCollider
             if (vt.sqrMagnitude < 1e-8f) return;
             Vector3 tangent = vt.normalized;
 
-            // Masse effective LE LONG DE LA TANGENTE, en axes MONDE.
-            float weightRotA = Vector3.Dot(
-                Vector3.Cross(ToVector3(math.mul(invIA, Vector3.Cross(rA, tangent))), rA), tangent);
-            float weightRotB = Vector3.Dot(
-                Vector3.Cross(ToVector3(math.mul(invIB, Vector3.Cross(rB, tangent))), rB), tangent);
+            float weightRotA = Vector3.Dot(Vector3.Cross(ToVector3(math.mul(invIA, Vector3.Cross(rA, tangent))), rA), tangent);
+            float weightRotB = Vector3.Dot(Vector3.Cross(ToVector3(math.mul(invIB, Vector3.Cross(rB, tangent))), rB), tangent);
 
             float invLambda = invMassA + invMassB + weightRotA + weightRotB;
             if (invLambda <= 1e-8f) return;
 
-            // Moyenne géométrique : un produit s'annule dès qu'un des deux vaut 0.
             float muS = Mathf.Sqrt(info.A.StaticFriction * info.B.StaticFriction);
             float muK = Mathf.Sqrt(info.A.DynamicFriction * info.B.DynamicFriction);
 

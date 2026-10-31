@@ -256,6 +256,117 @@ MonoBehaviour:
     m_VarianceClampScale: 0.9
     m_ContrastAdaptiveSharpening: 0
   m_Version: 2
+--- !u!1 &469553094
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 469553100}
+  - component: {fileID: 469553099}
+  - component: {fileID: 469553098}
+  - component: {fileID: 469553097}
+  - component: {fileID: 469553096}
+  - component: {fileID: 469553095}
+  m_Layer: 0
+  m_Name: Physics Manager
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &469553095
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 469553094}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 98055c9aeb3fb1143a275fa5e79d71df, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::KawaiiCollider.CollisionSolver
+  slop: 0.01
+  percent: 0.8
+  enableFriction: 1
+  EnableDebug: 1
+--- !u!114 &469553096
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 469553094}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6c4f3634affde7c47876dbefece06c7a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::KawaiiCollider.EPAAlgorithm
+  EnableDebug: 1
+--- !u!114 &469553097
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 469553094}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e1437a046f8a10c45ba7147146ab5c71, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::KawaiiCollider.SweepAndPruneAlgorithm
+  EnableDebug: 1
+  ShowAxisX: 1
+  ShowAxisY: 1
+  ShowAxisZ: 1
+  DrawOriginToBoxEdges: 1
+  axisViewOrigin: {x: 0, y: -3, z: 0}
+  rowSpacing: 0.25
+  axisLength: 20
+--- !u!114 &469553098
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 469553094}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7745d0bc8e4325a49bce86ac961492dd, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::KawaiiCollider.GJKAlgorithm
+  EnableDebug: 1
+--- !u!114 &469553099
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 469553094}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1ccbfa915e6b2ac48888a7698aec5bbd, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::KawaiiCollider.PhysicsManager
+  Gravity: {x: 0, y: -9.81, z: 0}
+--- !u!4 &469553100
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 469553094}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0.17544, y: -0, z: -7.48303}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &541602891
 GameObject:
   m_ObjectHideFlags: 0
@@ -324,8 +435,8 @@ Transform:
   m_GameObject: {fileID: 541602891}
   serializedVersion: 2
   m_LocalRotation: {x: -0.0004435571, y: 0.0010549269, z: -0.000041853316, w: 0.9999994}
-  m_LocalPosition: {x: -0.043089986, y: 1.8659992, z: 4.5549}
-  m_LocalScale: {x: 17.2311, y: 1, z: 21.825901}
+  m_LocalPosition: {x: -0.03, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 1428429413}
@@ -496,7 +607,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::KawaiiCollider.KawaiiRigidbody
   isKinematic: 0
-  UseGravity: 1
+  UseGravity: 0
   Mass: 1
   Velocity: {x: 0, y: 0, z: 0}
   Forces: {x: 0, y: 0, z: 0}
@@ -661,3 +772,4 @@ SceneRoots:
   - {fileID: 832575519}
   - {fileID: 1428429413}
   - {fileID: 1781338366}
+  - {fileID: 469553100}

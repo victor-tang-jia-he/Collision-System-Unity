@@ -50,11 +50,11 @@ namespace KawaiiCollider
 
             // Draw mesh
             Gizmos.color = Color.white;
-            for (int i = 0; i < shape.mesh.triangles.Length; i += 3)
+            for (int i = 0; i < shape.Triangles.Length; i += 3)
             {
-                Vector3 pA = transform.TransformPoint(shape.Vertices[shape.mesh.triangles[i]]);
-                Vector3 pB = transform.TransformPoint(shape.Vertices[shape.mesh.triangles[i + 1]]);
-                Vector3 pC = transform.TransformPoint(shape.Vertices[shape.mesh.triangles[i + 2]]);
+                Vector3 pA = transform.TransformPoint(shape.Vertices[shape.Triangles[i]]);
+                Vector3 pB = transform.TransformPoint(shape.Vertices[shape.Triangles[i + 1]]);
+                Vector3 pC = transform.TransformPoint(shape.Vertices[shape.Triangles[i + 2]]);
 
                 Gizmos.DrawLine(pA, pB);
                 Gizmos.DrawLine(pB, pC);

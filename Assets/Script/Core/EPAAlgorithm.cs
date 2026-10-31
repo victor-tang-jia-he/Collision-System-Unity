@@ -5,6 +5,9 @@ namespace KawaiiCollider
 {
     public class EPAAlgorithm : MonoBehaviour
     {
+        [Header("Debug")]
+        public bool EnableDebug = false;
+
         public CollisionPoints EPA(Simplex simplex, ColliderBase colliderA, ColliderBase colliderB)
         {
             // Copy the gjk into polytope
@@ -109,7 +112,6 @@ namespace KawaiiCollider
                 }
                 if (limit >= loopLimit)
                 {
-                    Debug.LogWarning("EPA: hit limit ");
                     minNormal = normals[minFace];
                     minDistance = normals[minFace].w;
                     contactPoint = ComputeContact(polytope, faces, minFace, minNormal, minDistance);

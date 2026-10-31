@@ -1,11 +1,23 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 
 namespace KawaiiCollider
 {
-    public class SweepAndPruneAlgorithm : MonoBehaviour
+    public class SAPAlgorithm : MonoBehaviour
     {
+        [Header("Debug")]
+        public bool EnableDebug = false;
+
+        public int ColliderLimitShow = 10; // Can be increased but visibility will greatly decrease
+
+        public bool ShowAxisX = false;
+        public bool ShowAxisY = false;
+        public bool ShowAxisZ = false;
+        public bool DrawOriginToBoxEdges = false;
+        private readonly List<ColliderBase> colliders = new(); // Only for debug
+
         // Cache sweep and prune
         private readonly List<SweepVariable> axisX = new();
         private readonly List<SweepVariable> axisY = new();
@@ -17,6 +29,7 @@ namespace KawaiiCollider
 
         private readonly Dictionary<ColliderBase, ColliderSweepPair> colliderPair = new(); // Use for quick remove
 
+        #region Internal Miscellaneous declaration
         internal enum Sweep
         {
             None,
@@ -109,7 +122,98 @@ namespace KawaiiCollider
                 return new ColliderSweepPair(value.begin, value.end);
             }
         }
+        #endregion
 
+        #region Unity Methods
+        private void OnDrawGizmos()
+        {
+            if (!EnableDebug) return;
+
+            // Draw line only if one of the option is enable
+            if (ShowAxisX || ShowAxisY || ShowAxisZ)
+            {
+                if (colliders.Count > ColliderLimitShow)
+                {
+                    Debug.LogWarning("Collider limit hit, try to increase if you need to ignore it or use axis show with less collider");
+                    ShowAxisX = ShowAxisY = ShowAxisZ = false;
+                    return;
+                }
+                for (int i = 0; i < colliders.Count - 1; i++)
+                {
+                    for (int j = i + 1; j < colliders.Count; j++)
+                    {
+                        PotentialPairs pair = new(colliders[i], colliders[j]);
+
+                        if (ShowAxisZ && finalPairs.Contains(pair)) { DrawPair(pair, Color.blue); continue; }
+                        if (ShowAxisY && filteredPairsY.Contains(pair)) { DrawPair(pair, Color.green); continue; }
+                        if (ShowAxisX && filteredPairsX.Contains(pair)) { DrawPair(pair, Color.red); continue; }
+
+                        DrawPair(pair, new Color(0.5f, 0.5f, 0.5f, 0.15f));
+                    }
+                }
+            }
+
+            if (ShowAxisX) DrawAxisGizmo(axisX, Vector3.right, Vector3.up);
+            if (ShowAxisY) DrawAxisGizmo(axisY, Vector3.up, Vector3.right);
+            if (ShowAxisZ) DrawAxisGizmo(axisZ, Vector3.forward, Vector3.up);
+
+            if (DrawOriginToBoxEdges)
+            {
+                Gizmos.color = new Color(1f, 1f, 1f, 0.25f);
+                for (int i = 0; i < colliders.Count; i++)
+                {
+                    BoundingBox wb = colliders[i].WorldBounds;
+                    Gizmos.DrawWireCube(wb.Center, wb.Extents * 2f);
+                }
+            }
+        }
+
+        private void DrawPair(PotentialPairs pair, Color color)
+        {
+            Gizmos.color = color;
+            Vector3 a = pair.A.WorldBounds.Center;
+            Vector3 b = pair.B.WorldBounds.Center;
+            Gizmos.DrawLine(a, b);
+            Gizmos.DrawWireSphere(a, 0.04f);
+            Gizmos.DrawWireSphere(b, 0.04f);
+        }
+
+        [Header("SAP axis view")]
+        public Vector3 axisViewOrigin = new Vector3(0f, 0f, 0f);
+        public float rowSpacing = 0.25f;
+        public float axisLength = 20f;
+        private void DrawAxisGizmo(List<SweepVariable> sorted, Vector3 dir, Vector3 rowDir)
+        {
+            Vector3 origin = axisViewOrigin;
+
+            Gizmos.color = new Color(1f, 1f, 1f, 0.35f);
+            Gizmos.DrawLine(origin, origin + dir * axisLength);
+
+            int row = 0;
+            for (int i = 0; i < sorted.Count; i++)
+            {
+                if (sorted[i].Type != Sweep.Begin) continue;
+
+                BoundingBox wb = sorted[i].Collider.WorldBounds;
+                Vector3 offset = rowDir * (row * rowSpacing);
+
+                float lo = Vector3.Dot(wb.min, dir);
+                float hi = Vector3.Dot(wb.max, dir);
+
+                Vector3 p0 = origin + offset + dir * lo;
+                Vector3 p1 = origin + offset + dir * hi;
+
+                Gizmos.color = Color.cyan;
+                Gizmos.DrawLine(p0, p1);
+
+                Gizmos.color = Color.yellow;
+                Gizmos.DrawSphere(p0, 0.04f);   // Begin
+                Gizmos.DrawSphere(p1, 0.04f);   // End
+
+                row++;
+            }
+        }
+        #endregion
         public List<PotentialPairs> SweepAndPrune()
         {
             filteredPairsX.Clear();
@@ -119,9 +223,7 @@ namespace KawaiiCollider
             // Refresh all position
             for (int i = 0; i < axisX.Count; i++)
             {
-                axisX[i].Refresh();
-                axisY[i].Refresh();
-                axisZ[i].Refresh();
+                axisX[i].Refresh(); // No need to update Y and Z bcs they are the same
             }
             // Sort all list
             InsertionSort(axisX, (a, b) => a.Position.x.CompareTo(b.Position.x));
@@ -143,7 +245,7 @@ namespace KawaiiCollider
                     // Ignore all ending , we are taking only the begin
                     if (axisX[j].Type == Sweep.Begin)
                     {
-                        filteredPairsX.Add(new PotentialPairs(current.Collider, axisX[j].Collider));
+                        filteredPairsX.Add(new(current.Collider, axisX[j].Collider));
                     }
                 }
             }
@@ -191,15 +293,22 @@ namespace KawaiiCollider
             return finalPairs;
         }
 
+
         public void AddCollider(ColliderBase other)
         {
             if (other == null) return;
 
+            // add to debug
+            colliders.Add(other);
+
+            // create the begin and end of the collider
             SweepVariable begin = new(other, Sweep.Begin);
             SweepVariable end = new(other, Sweep.End);
 
+            // Keep a track of it for remove
             colliderPair.Add(other, new ColliderSweepPair(begin, end));
 
+            // add them in the cache list used for the SAP
             axisX.Add(begin); axisX.Add(end);
             axisY.Add(begin); axisY.Add(end);
             axisZ.Add(begin); axisZ.Add(end);
@@ -209,6 +318,9 @@ namespace KawaiiCollider
         {
             if (other == null) return;
 
+            // Remove from debug
+            colliders.Remove(other);
+            // Clear the collider from all internal reference
             if (colliderPair.TryGetValue(other, out ColliderSweepPair pair))
             {
                 axisX.Remove(pair.begin); axisX.Remove(pair.end);
@@ -218,6 +330,7 @@ namespace KawaiiCollider
             colliderPair.Remove(other);
         }
 
+        #region Helper Methods
         internal void InsertionSort(List<SweepVariable> list, Comparison<SweepVariable> comparison)
         {
             for (int i = 1; i < list.Count; i++)
@@ -234,5 +347,6 @@ namespace KawaiiCollider
                 list[hole + 1] = key;
             }
         }
+        #endregion
     }
 }

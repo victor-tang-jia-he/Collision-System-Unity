@@ -145,13 +145,5 @@ namespace KawaiiCollider
         {
             return Velocity + Vector3.Cross(AngularVelocity , (point - transform.position));
         }
-        private void OnDrawGizmos()
-        {
-            Gizmos.DrawSphere(transform.position, 0.2f);
-            Gizmos.DrawLine(transform.position, transform.position + Velocity);
-
-            Gizmos.color = Color.yellow;
-            Gizmos.DrawLine(transform.position, transform.position + Forces);
-        }
     }
 }
