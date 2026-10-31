@@ -106,7 +106,7 @@ namespace KawaiiCollider
                 return;
 
             if (UseGravity)
-                PhysicsManager.ApplyForce(this, transform.position, physicsManager.Gravity * Mass);
+                CollisionSolver.ApplyForce(this, transform.position, physicsManager.Gravity * Mass);
 
             Velocity += dt * InvMass * Forces;
 

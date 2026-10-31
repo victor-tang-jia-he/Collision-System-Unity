@@ -33,9 +33,7 @@ namespace KawaiiCollider
                 if (vertsDirty)
                 {
                     cachedSource = Source;
-                    cachedVertices = cachedSource != null
-                        ? cachedSource.vertices
-                        : System.Array.Empty<Vector3>();
+                    cachedVertices = cachedSource != null ? cachedSource.vertices  : System.Array.Empty<Vector3>();
                     cachedTriangles = null;
                     vertsDirty = false;
                     localBoundsDirty = true;
@@ -48,7 +46,7 @@ namespace KawaiiCollider
         {
             get
             {
-                _ = Vertices; // amorce cachedSource
+                _ = Vertices; // Keep cache updated
                 if (cachedTriangles == null)
                     cachedTriangles = cachedSource != null
                         ? cachedSource.triangles
@@ -63,7 +61,7 @@ namespace KawaiiCollider
             {
                 if (localBoundsDirty)
                 {
-                    Vector3[] v = Vertices;          // 1 seul accès, le cache fait le reste
+                    Vector3[] v = Vertices;
                     if (v.Length == 0)
                     {
                         cachedLocalBounds = new BoundingBox(Vector3.zero, Vector3.zero);
