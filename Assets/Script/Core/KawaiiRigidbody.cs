@@ -12,8 +12,6 @@ namespace KawaiiCollider
 
         public float Mass = 1f;
 
-        [Range(0, 1)] public float Restitution = 1f;
-
         public Vector3 Velocity;
         public Vector3 Forces;
         public Vector3 Torques;
@@ -108,17 +106,23 @@ namespace KawaiiCollider
                 return;
 
             if (UseGravity)
-            {
-                Velocity += physicsManager.Gravity * dt;
-            }
+                PhysicsManager.ApplyForce(this, transform.position, physicsManager.Gravity * Mass);
+
+            Velocity += dt * InvMass * Forces;
+
+            float3x3 invTensorWorld = InvTensorWorld;
+            AngularVelocity += (Vector3)math.mul(invTensorWorld, Torques) * dt;
 
             transform.position += Velocity * dt;
 
             float angle = AngularVelocity.magnitude * dt;
 
-            if (angle > 0)
+            if (angle > 0f)
             {
-                Quaternion deltaRotation = Quaternion.AngleAxis(angle * Mathf.Rad2Deg, AngularVelocity.normalized);
+                Quaternion deltaRotation = Quaternion.AngleAxis(
+                    angle * Mathf.Rad2Deg,
+                    AngularVelocity.normalized
+                );
 
                 transform.rotation = deltaRotation * transform.rotation;
             }
@@ -137,6 +141,10 @@ namespace KawaiiCollider
             attachedCollider.Remove(collider);
         }
 
+        public Vector3 GetVelocityAtPoint(Vector3 point)
+        {
+            return Velocity + Vector3.Cross(AngularVelocity , (point - transform.position));
+        }
         private void OnDrawGizmos()
         {
             Gizmos.DrawSphere(transform.position, 0.2f);

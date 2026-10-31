@@ -1,5 +1,3 @@
-using System.Collections.Generic;
-using Unity.VisualScripting;
 using UnityEngine;
 
 namespace KawaiiCollider
@@ -9,14 +7,53 @@ namespace KawaiiCollider
     public class Shape : MonoBehaviour
     {
         public Mesh mesh;
+        [SerializeField] private MeshFilter meshFilter;
+
+        private Mesh cachedSource;
+        private Vector3[] cachedVertices;
+        private int[] cachedTriangles;
+        private bool vertsDirty = true;
+        private bool localBoundsDirty = true;
+        private BoundingBox cachedLocalBounds;
+
+        private Mesh Source
+        {
+            get
+            {
+                if (mesh != null) return mesh;
+                if (meshFilter == null) meshFilter = GetComponent<MeshFilter>();
+                return meshFilter != null ? meshFilter.sharedMesh : null;
+            }
+        }
+
         public Vector3[] Vertices
         {
             get
             {
-                if (mesh == null)
-                    mesh = meshFilter.sharedMesh;
+                if (vertsDirty)
+                {
+                    cachedSource = Source;
+                    cachedVertices = cachedSource != null
+                        ? cachedSource.vertices
+                        : System.Array.Empty<Vector3>();
+                    cachedTriangles = null;
+                    vertsDirty = false;
+                    localBoundsDirty = true;
+                }
+                return cachedVertices;
+            }
+        }
 
-                return mesh.vertices;
+        public int[] Triangles
+        {
+            get
+            {
+                _ = Vertices; // amorce cachedSource
+                if (cachedTriangles == null)
+                    cachedTriangles = cachedSource != null
+                        ? cachedSource.triangles
+                        : System.Array.Empty<int>();
+                return cachedTriangles;
             }
         }
 
@@ -24,22 +61,27 @@ namespace KawaiiCollider
         {
             get
             {
-                if (Vertices.Length == 0)
-                    return new BoundingBox(Vector3.zero, Vector3.zero);
-
-                BoundingBox b = new(Vertices[0], Vector3.zero);
-
-                for (int i = 1; i < Vertices.Length; i++)
-                    b.Encapsulate(Vertices[i]);
-                return b;
+                if (localBoundsDirty)
+                {
+                    Vector3[] v = Vertices;          // 1 seul accès, le cache fait le reste
+                    if (v.Length == 0)
+                    {
+                        cachedLocalBounds = new BoundingBox(Vector3.zero, Vector3.zero);
+                    }
+                    else
+                    {
+                        BoundingBox b = new(v[0], Vector3.zero);
+                        for (int i = 1; i < v.Length; i++)
+                            b.Encapsulate(v[i]);
+                        cachedLocalBounds = b;
+                    }
+                    localBoundsDirty = false;
+                }
+                return cachedLocalBounds;
             }
         }
 
-
-        [SerializeField] private MeshFilter meshFilter;
-        private void Reset()
-        {
-            meshFilter = GetComponent<MeshFilter>();
-        }
+        public void Invalidate() { vertsDirty = true; }
+        private void Reset() { meshFilter = GetComponent<MeshFilter>(); }
     }
 }

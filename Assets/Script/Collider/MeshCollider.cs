@@ -5,7 +5,7 @@ using UnityEngine;
 namespace KawaiiCollider
 {
     // All collider that can be used
-    public class BoxColldier : ColliderBase
+    public class MeshColldier : ColliderBase
     {
         public override Vector3 FindFurthestPoint(Vector3 direction)
         {
