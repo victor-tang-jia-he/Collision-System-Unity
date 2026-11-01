@@ -95,7 +95,7 @@ namespace KawaiiCollider
             }
         }
 
-        public void Invalidate() { vertsDirty = true; }
-        private void Reset() { meshFilter = GetComponent<MeshFilter>(); }
+        public void Invalidate() => vertsDirty = true;
+        private void Reset() => meshFilter = GetComponent<MeshFilter>();
     }
 }

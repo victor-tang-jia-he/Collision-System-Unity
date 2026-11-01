@@ -57,6 +57,7 @@ namespace KawaiiCollider
                         {
                             int f = i * 3;
 
+                            // We want only A to B edge , so we remove the B to A edge
                             AddIfUniqueEdge(uniqueEdges, faces, f, f + 1);
                             AddIfUniqueEdge(uniqueEdges, faces, f + 1, f + 2);
                             AddIfUniqueEdge(uniqueEdges, faces, f + 2, f);
@@ -89,6 +90,8 @@ namespace KawaiiCollider
                     List<Vector4> newNormals = NewPair.Item1;
                     int newMinFace = NewPair.Item2;
                     float oldMinDistance = float.MaxValue;
+
+                    // Get the smallest Normal
                     for (int i = 0; i < normals.Count; i++)
                     {
                         if (normals[i].w < oldMinDistance)
@@ -98,20 +101,35 @@ namespace KawaiiCollider
                         }
                     }
 
+                    // Prevent degenerate edge
+                    if (newNormals.Count == 0)
+                    {
+                        minDistance = normals[minFace].w;
+                        minNormal = normals[minFace];
+                        contactPoint = ComputeContact(polytope, faces, minFace, minNormal, minDistance);
+                        break;
+                    }
+
+                    // Update the index of the face
                     if (newNormals[newMinFace].w < oldMinDistance)
                     {
+                        // add the normals count to shift the new min face index correctly
+                        // old normals count 4 , new face index is 1 then the index is 4 + 1 = 5
                         minFace = newMinFace + normals.Count;
                     }
 
+                    // Add to the back new normals and faces
                     faces.AddRange(newFaces);
                     normals.AddRange(newNormals);
                 }
                 else
                 {
+                    // Find the contact point
                     contactPoint = ComputeContact(polytope, faces, minFace, minNormal, minDistance);
                 }
                 if (limit >= loopLimit)
                 {
+                    // If hitting the limit, we break and push out the last saved
                     minNormal = normals[minFace];
                     minDistance = normals[minFace].w;
                     contactPoint = ComputeContact(polytope, faces, minFace, minNormal, minDistance);
@@ -176,20 +194,23 @@ namespace KawaiiCollider
 
             for (int i = 0; i < faces.Count; i += 3)
             {
+                // retrieve abc points
                 Vector3 a = polytope[faces[i]].Point;
                 Vector3 b = polytope[faces[i + 1]].Point;
                 Vector3 c = polytope[faces[i + 2]].Point;
 
-                Vector3 cross = Vector3.Cross(b - a, c - a);
-                if (cross.sqrMagnitude < 1e-12f)
+                // Cross product , if the normal is close to 0, we skip this face
+                Vector3 normal = Vector3.Cross(b - a, c - a);
+                if (normal.sqrMagnitude < 1e-12f)
                 {
                     normals.Add(new Vector4(0, 0, 0, float.MaxValue));
                     continue;
                 }
-                Vector3 normal = cross.normalized;
+                normal.Normalize();
 
                 float distance = Vector3.Dot(normal, a);
 
+                // if distance is negate , with swap the position of 2 points and the distance + normal
                 if (distance < 0)
                 {
                     normal *= -1;
@@ -197,8 +218,10 @@ namespace KawaiiCollider
                     (faces[i + 1], faces[i + 2]) = (faces[i + 2], faces[i + 1]);
                 }
 
+                // register this normal
                 normals.Add(new Vector4(normal.x, normal.y, normal.z, distance));
 
+                // check if it is the closest one
                 if (distance < minDistance)
                 {
                     minTriangle = i / 3;

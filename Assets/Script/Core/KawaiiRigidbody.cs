@@ -28,6 +28,8 @@ namespace KawaiiCollider
                 Vector3 inertia = Vector3.zero;
                 if (attachedCollider.Count >= 1)
                 {
+                    // Only box inertia formula is used
+                    // TODO : move it to collider
                     ColliderBase collider = attachedCollider[0];
 
                     float w = collider.LocalBounds.Extents.x * 2;
@@ -104,6 +106,12 @@ namespace KawaiiCollider
         {
             if (isKinematic)
                 return;
+
+            if (Mass == 0f)
+            {
+                isKinematic = true;
+                return;
+            }
 
             if (UseGravity)
                 CollisionSolver.ApplyForce(this, transform.position, physicsManager.Gravity * Mass);

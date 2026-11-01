@@ -42,6 +42,7 @@ namespace KawaiiCollider
         public float PointsRadius = 0.2f;
         public float DirectionScale = 3f;
         private bool canClearDebug = false;
+        public int ColliderLimitShow = 10; // Can be increased but visibility and performance will greatly decrease
 
         private readonly List<DebugGJKInfo> GJKDebugList = new();
 
@@ -52,7 +53,6 @@ namespace KawaiiCollider
                 canClearDebug = false;
                 GJKDebugList.Clear();
             }
-
             // Any direction can do this
             SupportPoint support = Support(colliderA, colliderB, new Vector3(1f, 0f, 0f));
 
@@ -101,7 +101,10 @@ namespace KawaiiCollider
                     // Return the simplex
                     simplex = points;
                     debugGJKInfo.simplex = simplex; // track the simplex
-                    GJKDebugList.Add(debugGJKInfo);
+                    if (GJKDebugList.Count < ColliderLimitShow)
+                    {
+                        GJKDebugList.Add(debugGJKInfo);
+                    }
                     return true;
                 }
             }

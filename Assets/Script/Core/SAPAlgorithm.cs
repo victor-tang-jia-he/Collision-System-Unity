@@ -153,9 +153,21 @@ namespace KawaiiCollider
                         if (Vector3.Distance(colliders[i].WorldBounds.Center, colliders[j].WorldBounds.Center) >= maxShowAxisDistance) continue;
 
                         PotentialPairs pair = new(colliders[i], colliders[j]);
-                        if (ShowAxisZ && finalPairs.Contains(pair)) { DrawPair(pair, Color.blue); continue; }
-                        if (ShowAxisY && filteredPairsY.Contains(pair)) { DrawPair(pair, Color.green); continue; }
-                        if (ShowAxisX && filteredPairsX.Contains(pair)) { DrawPair(pair, Color.red); continue; }
+                        if (ShowAxisZ && finalPairs.Contains(pair))
+                        {
+                            DrawPair(pair, Color.blue);
+                            continue;
+                        }
+                        if (ShowAxisY && filteredPairsY.Contains(pair))
+                        {
+                            DrawPair(pair, Color.green);
+                            continue;
+                        }
+                        if (ShowAxisX && filteredPairsX.Contains(pair))
+                        {
+                            DrawPair(pair, Color.red);
+                            continue;
+                        }
 
                         DrawPair(pair, new Color(0.5f, 0.5f, 0.5f, 0.15f));
                     }

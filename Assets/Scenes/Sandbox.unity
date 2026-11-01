@@ -758,6 +758,7 @@ MonoBehaviour:
   axisViewOrigin: {x: 20, y: 0, z: 0}
   rowSpacing: 0.25
   axisLength: 20
+  maxShowAxisDistance: 10
 --- !u!114 &178448762
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -771,6 +772,9 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::KawaiiCollider.GJKAlgorithm
   EnableDebug: 0
+  PointsRadius: 0.2
+  DirectionScale: 3
+  ColliderLimitShow: 10
 --- !u!114 &178448763
 MonoBehaviour:
   m_ObjectHideFlags: 0

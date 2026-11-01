@@ -108,6 +108,7 @@ namespace KawaiiCollider
 
         public void UpdateVelocity(KawaiiRigidbody A, float dt)
         {
+            if (A.isKinematic || A.Mass == 0f) return;
             A.Velocity += A.InvMass * dt * A.Forces;
 
             float3x3 R = new((quaternion)A.transform.rotation);
