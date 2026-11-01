@@ -7,9 +7,9 @@ namespace KawaiiCollider
 {
     public class SAPAlgorithm : MonoBehaviour
     {
+        #region Debug option
         [Header("Debug")]
         public bool EnableDebug = false;
-
         public int ColliderLimitShow = 10; // Can be increased but visibility will greatly decrease
 
         public bool ShowAxisX = false;
@@ -17,6 +17,13 @@ namespace KawaiiCollider
         public bool ShowAxisZ = false;
         public bool DrawOriginToBoxEdges = false;
         private readonly List<ColliderBase> colliders = new(); // Only for debug
+
+        [Header("SAP axis view")]
+        public Vector3 axisViewOrigin = new Vector3(0f, 0f, 0f);
+        public float rowSpacing = 0.25f;
+        public float axisLength = 20f;
+        public float maxShowAxisDistance = 100f;
+        #endregion
 
         // Cache sweep and prune
         private readonly List<SweepVariable> axisX = new();
@@ -142,8 +149,10 @@ namespace KawaiiCollider
                 {
                     for (int j = i + 1; j < colliders.Count; j++)
                     {
-                        PotentialPairs pair = new(colliders[i], colliders[j]);
+                        // Skip all that too far ( better visibility)
+                        if (Vector3.Distance(colliders[i].WorldBounds.Center, colliders[j].WorldBounds.Center) >= maxShowAxisDistance) continue;
 
+                        PotentialPairs pair = new(colliders[i], colliders[j]);
                         if (ShowAxisZ && finalPairs.Contains(pair)) { DrawPair(pair, Color.blue); continue; }
                         if (ShowAxisY && filteredPairsY.Contains(pair)) { DrawPair(pair, Color.green); continue; }
                         if (ShowAxisX && filteredPairsX.Contains(pair)) { DrawPair(pair, Color.red); continue; }
@@ -178,10 +187,6 @@ namespace KawaiiCollider
             Gizmos.DrawWireSphere(b, 0.04f);
         }
 
-        [Header("SAP axis view")]
-        public Vector3 axisViewOrigin = new Vector3(0f, 0f, 0f);
-        public float rowSpacing = 0.25f;
-        public float axisLength = 20f;
         private void DrawAxisGizmo(List<SweepVariable> sorted, Vector3 dir, Vector3 rowDir)
         {
             Vector3 origin = axisViewOrigin;
@@ -202,6 +207,7 @@ namespace KawaiiCollider
 
                 Vector3 p0 = origin + offset + dir * lo;
                 Vector3 p1 = origin + offset + dir * hi;
+
 
                 Gizmos.color = Color.cyan;
                 Gizmos.DrawLine(p0, p1);

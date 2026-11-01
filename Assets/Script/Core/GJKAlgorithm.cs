@@ -6,18 +6,12 @@ namespace KawaiiCollider
     public class Simplex
     {
         public List<SupportPoint> points = new(4);
-
         public SupportPoint Points(int i) => points[i];
-
         public void Push_front(SupportPoint point)
         {
             points.Insert(0, point);
             if (points.Count > 4) points.RemoveAt(points.Count - 1);
         }
-
-        public SupportPoint Begin() => Points(0);
-        public SupportPoint End() => Points(points.Count);
-
         public Simplex SetPoints(params SupportPoint[] newPoints)
         {
             points.Clear();
@@ -33,16 +27,36 @@ namespace KawaiiCollider
         }
     }
 
+    internal struct DebugGJKInfo
+    {
+        public Simplex simplex;
+        public Vector3 direction;
+        public Vector3 anchor;
+        public bool hasResult;
+    }
+
     public class GJKAlgorithm : MonoBehaviour
     {
         [Header("Debug")]
         public bool EnableDebug = false;
+        public float PointsRadius = 0.2f;
+        public float DirectionScale = 3f;
+        private bool canClearDebug = false;
+
+        private readonly List<DebugGJKInfo> GJKDebugList = new();
 
         public bool GJK(ColliderBase colliderA, ColliderBase colliderB, out Simplex simplex)
         {
+            if (canClearDebug)
+            {
+                canClearDebug = false;
+                GJKDebugList.Clear();
+            }
+
             // Any direction can do this
             SupportPoint support = Support(colliderA, colliderB, new Vector3(1f, 0f, 0f));
 
+            // Create our first simplex
             Simplex points = new();
             points.Push_front(support);
 
@@ -52,6 +66,12 @@ namespace KawaiiCollider
             int iterations = 0;
             const int maxIterations = 64;
 
+            DebugGJKInfo debugGJKInfo = new()
+            {
+                simplex = new(),
+                anchor = (colliderA.transform.position + colliderB.transform.position) / 2f,
+                hasResult = false,
+            };
             while (true)
             {
                 if (++iterations > maxIterations)
@@ -73,9 +93,15 @@ namespace KawaiiCollider
 
                 bool collision = NextSimplex(ref points, ref direction);
 
+                debugGJKInfo.direction = direction;
+                debugGJKInfo.hasResult = collision;
+
                 if (collision)
                 {
+                    // Return the simplex
                     simplex = points;
+                    debugGJKInfo.simplex = simplex; // track the simplex
+                    GJKDebugList.Add(debugGJKInfo);
                     return true;
                 }
             }
@@ -83,15 +109,14 @@ namespace KawaiiCollider
 
         bool NextSimplex(ref Simplex points, ref Vector3 direction)
         {
-            switch (points.points.Count)
+            return points.points.Count switch
             {
-                case 2: return Line(ref points, ref direction);
-                case 3: return Triangle(ref points, ref direction);
-                case 4: return Tetrahedron(ref points, ref direction);
-            }
-
-            // never should be here
-            return false;
+                2 => Line(ref points, ref direction),
+                3 => Triangle(ref points, ref direction),
+                4 => Tetrahedron(ref points, ref direction),
+                // never should be here
+                _ => false,
+            };
         }
 
         bool Line(ref Simplex points, ref Vector3 direction)
@@ -239,16 +264,90 @@ namespace KawaiiCollider
         {
             direction = Vector3.Normalize(direction);
 
+            // Convert local to world position with scale and rotation
             Vector3 worldA = colliderA.transform.TransformPoint(colliderA.FindFurthestPoint(direction));
             Vector3 worldB = colliderB.transform.TransformPoint(colliderB.FindFurthestPoint(-direction));
 
             return new SupportPoint { A = worldA, B = worldB, Point = worldA - worldB };
         }
 
+        #region Unity Methods
         private void OnDrawGizmos()
         {
-            if (!EnableDebug)
-                return;
+            if (!EnableDebug) return;
+
+            foreach (DebugGJKInfo info in GJKDebugList)
+            {
+                if (!info.hasResult) continue;
+
+                Gizmos.color = Color.yellow;
+                // Draw A B and minkovski
+                foreach (SupportPoint point in info.simplex.points)
+                {
+                    Gizmos.color = Color.yellow;
+                    Gizmos.DrawSphere(point.Point + info.anchor, PointsRadius);
+
+                    Gizmos.color = Color.red;
+                    Gizmos.DrawSphere(point.A, PointsRadius);
+
+                    Gizmos.color = Color.blue;
+                    Gizmos.DrawSphere(point.B, PointsRadius);
+
+                }
+                DrawSimplex(info.simplex, info.anchor);
+
+                if (info.direction.sqrMagnitude > 1e-8f)
+                {
+                    Gizmos.color = Color.pink;
+                    Gizmos.DrawLine(info.anchor, info.anchor + info.direction.normalized * DirectionScale);
+                }
+
+                Gizmos.color = Color.purple;
+                Gizmos.DrawSphere(info.anchor, PointsRadius);
+            }
+            // Clear the data
+            canClearDebug = true;
         }
+        #endregion
+
+        #region Debug Methods
+        private void DrawSimplex(Simplex simplex, Vector3 anchor)
+        {
+            switch (simplex.points.Count)
+            {
+                case 2: DrawLine(simplex, anchor); break;
+                case 3: DrawTriangle(simplex, anchor); break;
+                case 4: DrawTetrahedron(simplex, anchor); break;
+            }
+        }
+        private void DrawLine(Simplex simplex, Vector3 anchor)
+        {
+            Gizmos.DrawLine(simplex.Points(0).Point + anchor, simplex.Points(1).Point + anchor);
+        }
+        private void DrawTriangle(Simplex simplex, Vector3 anchor)
+        {
+            Gizmos.DrawLine(simplex.points[0].Point + anchor, simplex.points[1].Point + anchor);
+            Gizmos.DrawLine(simplex.points[1].Point + anchor, simplex.points[2].Point + anchor);
+            Gizmos.DrawLine(simplex.points[2].Point + anchor, simplex.points[0].Point + anchor);
+        }
+        private void DrawTriangle(Vector3 pos1, Vector3 pos2, Vector3 pos3)
+        {
+            Gizmos.DrawLine(pos1, pos2);
+            Gizmos.DrawLine(pos2, pos3);
+            Gizmos.DrawLine(pos3, pos1);
+        }
+        private void DrawTetrahedron(Simplex simplex, Vector3 anchor)
+        {
+            Vector3 a = simplex.Points(0).Point + anchor;
+            Vector3 b = simplex.Points(1).Point + anchor;
+            Vector3 c = simplex.Points(2).Point + anchor;
+            Vector3 d = simplex.Points(3).Point + anchor;
+
+            DrawTriangle(a, b, c);
+            DrawTriangle(a, c, d);
+            DrawTriangle(a, d, b);
+            DrawTriangle(b, d, c);
+        }
+        #endregion
     }
 }
