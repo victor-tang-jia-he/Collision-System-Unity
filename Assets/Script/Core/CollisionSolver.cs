@@ -22,8 +22,8 @@ namespace KawaiiCollider
             Vector3 point = collisionsInfo.Point;
 
             // Bool if kinematic or not, if hitting a static or dynamics body
-            bool dynA = collisionsInfo.A && !A.isKinematic;
-            bool dynB = collisionsInfo.B && !B.isKinematic;
+            bool dynA = A != null && !A.isKinematic;
+            bool dynB = B != null && !B.isKinematic;
 
             float invMassA = dynA ? A.InvMass : 0f;
             float invMassB = dynB ? B.InvMass : 0f;
@@ -32,17 +32,9 @@ namespace KawaiiCollider
             if (sumInvMass <= 0f)
                 return;
 
-            // before correction
             Vector3 positionA = A ? A.transform.position : Vector3.zero;
             Vector3 positionB = B ? B.transform.position : Vector3.zero;
 
-            // Correction of position
-            float correction = Mathf.Max(penetration - slop, 0f) * percent / sumInvMass;
-
-            if (dynA)
-                A.transform.position += A.InvMass * correction * normal;
-            if (dynB)
-                B.transform.position -= B.InvMass * correction * normal;
 
             Vector3 angularVelocityA = dynA ? A.AngularVelocity : Vector3.zero;
             Vector3 angularVelocityB = dynB ? B.AngularVelocity : Vector3.zero;
@@ -72,6 +64,14 @@ namespace KawaiiCollider
             float vRel = Vector3.Dot(vAi - vBi, normal);
             if (vRel >= 0)
                 return;
+
+            // Correction of position
+            float correction = Mathf.Max(penetration - slop, 0f) * percent / sumInvMass;
+
+            if (dynA)
+                A.transform.position += A.InvMass * correction * normal;
+            if (dynB)
+                B.transform.position -= B.InvMass * correction * normal;
 
             // If one of the body has 0 restitution, it mean it absorb everything
             float restitutionA = A ? collisionsInfo.A.Restitution : 0f;
@@ -122,8 +122,8 @@ namespace KawaiiCollider
             KawaiiRigidbody A = info.A.Rigidbody;
             KawaiiRigidbody B = info.B.Rigidbody;
 
-            bool dynA = A && !A.isKinematic;
-            bool dynB = B && !B.isKinematic;
+            bool dynA = A != null && !A.isKinematic;
+            bool dynB = B != null && !B.isKinematic;
             if (!dynA && !dynB) return;
             if (colImpulse <= 0f) return;
 
